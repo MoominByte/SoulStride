@@ -36,9 +36,11 @@ void handle(char* line, uint32_t now) {
           s.connected, s.control_granted, double(s.data.speed_kmh),
           double(s.data.incline_pct), g_safety.startAllowed(now));
   } else if (!std::strcmp(line, "speed") && arg && parseFloat(arg, v)) {
-    if (!g_ftms.setTargetSpeed(v)) log_w("speed: treadmill not ready");
+    if (!g_ftms.setTargetSpeed(v) && !g_ftms.controlAvailable())
+      log_w("speed: treadmill not ready");  // else FtmsClient logged why
   } else if (!std::strcmp(line, "incline") && arg && parseFloat(arg, v)) {
-    if (!g_ftms.setTargetIncline(v)) log_w("incline: treadmill not ready");
+    if (!g_ftms.setTargetIncline(v) && !g_ftms.controlAvailable())
+      log_w("incline: treadmill not ready");
   } else if (!std::strcmp(line, "start")) {
     if (!g_ftms.start(now))
       log_w("start refused: press BOOT first (or treadmill not ready)");
@@ -61,6 +63,10 @@ void consolePoll(uint32_t now_ms) {
       g_line[g_len] = '\0';
       handle(g_line, now_ms);
       g_len = 0;
+    } else if (c == 0x08 || c == 0x7F) {  // backspace / delete
+      if (g_len > 0) --g_len;
+    } else if (c < 0x20) {
+      // ignore other control characters
     } else if (g_len + 1 < sizeof g_line) {
       g_line[g_len++] = char(c);
     }
