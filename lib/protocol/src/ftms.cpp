@@ -185,6 +185,81 @@ void mergeTreadmillData(TreadmillData& acc, const TreadmillData& part) {
   }
 }
 
+size_t encodeTreadmillData(const TreadmillData& d, uint8_t* buf) {
+  uint16_t flags = 0;  // bit 0 clear: instantaneous speed present
+  if (d.has_distance) flags |= kTotalDistance;
+  if (d.has_incline) flags |= kInclination;
+  if (d.has_energy) flags |= kExpendedEnergy;
+  if (d.has_elapsed) flags |= kElapsedTime;
+  size_t n = 0;
+  auto u16 = [&](uint16_t v) { putU16(buf + n, v); n += 2; };
+  u16(flags);
+  const float spd = d.has_speed && d.speed_kmh > 0 ? d.speed_kmh : 0.0f;
+  u16(uint16_t(std::lround(spd * 100.0f)));
+  if (d.has_distance) {
+    const uint32_t m = d.distance_m > 0xFFFFFFu ? 0xFFFFFFu : d.distance_m;
+    buf[n++] = uint8_t(m & 0xFF);
+    buf[n++] = uint8_t((m >> 8) & 0xFF);
+    buf[n++] = uint8_t((m >> 16) & 0xFF);
+  }
+  if (d.has_incline) {
+    u16(uint16_t(int16_t(std::lround(d.incline_pct * 10.0f))));
+    u16(uint16_t(int16_t(std::lround(d.ramp_angle_deg * 10.0f))));
+  }
+  if (d.has_energy) {
+    u16(d.energy_total_kcal);
+    u16(d.energy_per_hour_kcal);
+    buf[n++] = d.energy_per_min_kcal;
+  }
+  if (d.has_elapsed) u16(d.elapsed_s);
+  return n;
+}
+
+bool parseControlRequest(const uint8_t* data, size_t len, ControlRequest& out,
+                         bool& bad_length) {
+  bad_length = false;
+  if (!data || len == 0) return false;
+  out = ControlRequest{};
+  out.op = OpCode(data[0]);
+  auto expect = [&](size_t n) {
+    if (len != n) bad_length = true;
+    return len == n;
+  };
+  switch (out.op) {
+    case OpCode::RequestControl:
+    case OpCode::Reset:
+    case OpCode::StartOrResume:
+      expect(1);
+      break;
+    case OpCode::SetTargetSpeed:
+      if (expect(3)) out.value = (uint16_t(data[1]) | uint16_t(data[2]) << 8) / 100.0f;
+      break;
+    case OpCode::SetTargetInclination:
+      if (expect(3))
+        out.value = int16_t(uint16_t(data[1]) | uint16_t(data[2]) << 8) / 10.0f;
+      break;
+    case OpCode::StopOrPause:
+      if (expect(2)) {
+        if (data[1] == uint8_t(StopKind::Stop) || data[1] == uint8_t(StopKind::Pause))
+          out.stop = StopKind(data[1]);
+        else
+          bad_length = true;  // invalid parameter
+      }
+      break;
+    default:
+      break;  // unknown: caller answers NotSupported
+  }
+  return true;
+}
+
+size_t encodeControlResponse(uint8_t* buf, uint8_t request_opcode,
+                             ResultCode result) {
+  buf[0] = uint8_t(OpCode::ResponseCode);
+  buf[1] = request_opcode;
+  buf[2] = uint8_t(result);
+  return 3;
+}
+
 bool parseFeatures(const uint8_t* data, size_t len, Features& out) {
   Reader r(data, len);
   out.machine = r.u32();

@@ -674,6 +674,71 @@ void test_workout_late_tick_skips_elapsed_steps() {
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 7.0f, s.speed_kmh);
 }
 
+// ---- FTMS proxy (phase 3) -----------------------------------------------------------
+
+void test_encode_treadmill_data_roundtrip() {
+  ftms::TreadmillData d;
+  d.has_speed = true;     d.speed_kmh = 9.6f;
+  d.has_distance = true;  d.distance_m = 2009;
+  d.has_incline = true;   d.incline_pct = 5.0f; d.ramp_angle_deg = 5.0f;
+  d.has_energy = true;    d.energy_total_kcal = 133; d.energy_per_hour_kcal = 0xFFFF;
+                          d.energy_per_min_kcal = 0xFF;
+  d.has_elapsed = true;   d.elapsed_s = 765;
+  uint8_t b[ftms::kTreadmillDataMax];
+  const size_t n = ftms::encodeTreadmillData(d, b);
+  TEST_ASSERT_EQUAL(ftms::kTreadmillDataMax, n);
+  TEST_ASSERT_EQUAL_HEX8(0x00, b[0] & 0x01);  // speed present
+  ftms::TreadmillData r;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(b, n, r));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 9.6f, r.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(2009, r.distance_m);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, r.incline_pct);
+  TEST_ASSERT_EQUAL_UINT16(133, r.energy_total_kcal);
+  TEST_ASSERT_EQUAL_UINT16(765, r.elapsed_s);
+}
+
+void test_encode_treadmill_data_minimal() {
+  ftms::TreadmillData d;  // nothing known yet: speed 0 only
+  uint8_t b[ftms::kTreadmillDataMax];
+  TEST_ASSERT_EQUAL(4, ftms::encodeTreadmillData(d, b));
+  ftms::TreadmillData r;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(b, 4, r));
+  TEST_ASSERT_TRUE(r.has_speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, r.speed_kmh);
+}
+
+void test_parse_control_request() {
+  ftms::ControlRequest q;
+  bool bad = false;
+  const uint8_t spd[] = {0x02, 0x52, 0x03};  // 8.50 km/h
+  TEST_ASSERT_TRUE(ftms::parseControlRequest(spd, 3, q, bad));
+  TEST_ASSERT_FALSE(bad);
+  TEST_ASSERT_TRUE(q.op == ftms::OpCode::SetTargetSpeed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.5f, q.value);
+  const uint8_t inc[] = {0x03, 0xF1, 0xFF};  // -1.5 %
+  TEST_ASSERT_TRUE(ftms::parseControlRequest(inc, 3, q, bad));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, -1.5f, q.value);
+  const uint8_t pause[] = {0x08, 0x02};
+  TEST_ASSERT_TRUE(ftms::parseControlRequest(pause, 2, q, bad));
+  TEST_ASSERT_TRUE(q.stop == ftms::StopKind::Pause);
+  const uint8_t short_spd[] = {0x02, 0x52};
+  TEST_ASSERT_TRUE(ftms::parseControlRequest(short_spd, 2, q, bad));
+  TEST_ASSERT_TRUE(bad);
+  const uint8_t bad_stop[] = {0x08, 0x07};
+  TEST_ASSERT_TRUE(ftms::parseControlRequest(bad_stop, 2, q, bad));
+  TEST_ASSERT_TRUE(bad);
+  const uint8_t unknown[] = {0x11, 0x00};
+  TEST_ASSERT_TRUE(ftms::parseControlRequest(unknown, 2, q, bad));
+  TEST_ASSERT_FALSE(bad);
+  TEST_ASSERT_EQUAL_HEX8(0x11, uint8_t(q.op));
+  TEST_ASSERT_FALSE(ftms::parseControlRequest(unknown, 0, q, bad));
+  uint8_t r[3];
+  TEST_ASSERT_EQUAL(3, ftms::encodeControlResponse(r, 0x02, ftms::ResultCode::Success));
+  TEST_ASSERT_EQUAL_HEX8(0x80, r[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x02, r[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x01, r[2]);
+}
+
 // ---- Workout parsing + session ----------------------------------------------------
 
 void test_workout_parse_ok() {
@@ -790,6 +855,9 @@ int main(int, char**) {
   RUN_TEST(test_workout_parse_errors);
   RUN_TEST(test_session_never_starts_belt);
   RUN_TEST(test_session_belt_stop_pauses_until_explicit_resume);
+  RUN_TEST(test_encode_treadmill_data_roundtrip);
+  RUN_TEST(test_encode_treadmill_data_minimal);
+  RUN_TEST(test_parse_control_request);
   RUN_TEST(test_workout_load_validation);
   RUN_TEST(test_workout_steps_and_finish);
   RUN_TEST(test_workout_pause_freezes_clock);

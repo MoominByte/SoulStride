@@ -10,6 +10,7 @@
 
 #include "app.h"
 #include "ble/ftms_client.h"
+#include "ble/ftms_proxy.h"
 #include "ble/rsc_server.h"
 #include "config.h"
 #include "console.h"
@@ -78,7 +79,9 @@ void setup() {
   NimBLEDevice::init(config::kDeviceName);
   NimBLEDevice::setPower(config::kBleTxPowerDbm);
 
-  g_rsc.begin();   // peripheral: advertise foot pod for the watch
+  g_rsc.begin();   // peripheral: foot pod for the watch
+  if (config::kEnableFtmsProxy) g_proxy.begin(NimBLEDevice::getServer());
+  g_rsc.startAdvertising();
 #ifndef SOULSTRIDE_FAKE_SPEED
   g_ftms.begin();  // central: find and connect to the treadmill
 #else
@@ -98,6 +101,7 @@ void loop() {
   g_ftms.loop(now);
 #endif
   g_rsc.loop(now);
+  if (config::kEnableFtmsProxy) g_proxy.loop(now);
   pollConfirmButton(now);
   if (config::kEnableControl) {
     consolePoll(now);

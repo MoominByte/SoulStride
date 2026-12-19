@@ -64,6 +64,11 @@ FIELDS = [
 ]
 
 
+# Fields whose all-ones value means "data not available" in FTMS.
+NOT_AVAILABLE = {"kcal_total": 0xFFFF, "kcal_hour": 0xFFFF, "kcal_min": 0xFF,
+                 "met": 0xFF, "remaining_s": 0xFFFF}
+
+
 def decode_treadmill(data: bytes, pace_u16: bool = False) -> dict:
     out: dict = {"raw": data.hex(" ")}
     if len(data) < 2:
@@ -91,7 +96,10 @@ def decode_treadmill(data: bytes, pace_u16: bool = False) -> dict:
             pos += struct.calcsize(fmt)
             names = name if isinstance(name, tuple) else (name,)
             for n, v in zip(names, vals):
-                out[n] = round(v * scale, 2) if scale != 1 else v
+                if n in NOT_AVAILABLE and v == NOT_AVAILABLE[n]:
+                    out[n] = None  # FTMS "data not available" sentinel
+                else:
+                    out[n] = round(v * scale, 2) if scale != 1 else v
         if pos != len(data):
             out["warning"] = f"{len(data) - pos} trailing byte(s) — check pace size (--pace-u16)"
     except struct.error:
@@ -214,8 +222,12 @@ async def cmd_control(a: argparse.Namespace) -> None:
             (b"\x08\x01", "Stop"),
         ]
         for payload, label in steps:
-            if input(f"Send '{label}'? [y/N/q] ").strip().lower() == "q":
+            answer = input(f"Send '{label}'? [y/N/q] ").strip().lower()
+            if answer == "q":
                 break
+            if answer != "y":  # default is No: skip this step
+                print("   skipped")
+                continue
             await send(payload, label)
         await send(b"\x08\x01", "Stop (final)")
 

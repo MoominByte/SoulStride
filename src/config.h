@@ -74,7 +74,16 @@ constexpr const char* kHostname = "soulstride";          // http://soulstride.lo
 constexpr const char* kSetupApSsid = "SoulStride-setup";
 constexpr const char* kSetupApPassword = "soulstride";   // WPA2, >= 8 chars
 constexpr uint32_t kWifiConnectTimeoutMs = 20000;        // then setup AP too
-constexpr bool kEnableFtmsProxy = false;  // Phase 3
+// FTMS proxy: re-exposes the treadmill (data + Control Point through
+// ControlQueue) so Zwift / Kinomap / a Connect IQ app can use it while the
+// XIAO holds the treadmill's only BLE slot. Control env only.
+#ifndef SOULSTRIDE_ENABLE_FTMS_PROXY
+#define SOULSTRIDE_ENABLE_FTMS_PROXY 0
+#endif
+constexpr bool kEnableFtmsProxy = SOULSTRIDE_ENABLE_FTMS_PROXY != 0;
+// Proxy feature bits: total distance, inclination, expended energy, elapsed.
+constexpr uint32_t kProxyMachineFeatures =
+    (1u << 2) | (1u << 3) | (1u << 9) | (1u << 12);
 
 // ---- Hardware ----------------------------------------------------------------------
 // XIAO ESP32-C6: user LED on GPIO15 (active LOW), BOOT button on GPIO9.
