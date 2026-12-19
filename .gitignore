@@ -6,3 +6,5 @@ __pycache__/
 
 # Local test captures (photos, screenshots), kept out of the repo
 *km_logs/
+# Serial monitor logs (pio device monitor -f log2file)
+logs/
