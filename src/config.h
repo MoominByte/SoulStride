@@ -15,11 +15,11 @@ constexpr const char* kDeviceName = "SoulStride";
 // ---- Treadmill discovery -------------------------------------------------------
 // [PHASE0] Advertised name prefix of the Yesoul T3S Plus (e.g. "YESOUL-T3S...").
 // Empty string = connect to the first device advertising FTMS 0x1826.
-constexpr const char* kTreadmillNamePrefix = "";
+constexpr const char* kTreadmillNamePrefix = "YS_T3SPLUS";
 // [PHASE0] Optional fixed MAC (lowercase, "aa:bb:cc:dd:ee:ff"); empty = unused.
-constexpr const char* kTreadmillAddress = "";
+constexpr const char* kTreadmillAddress = "c8:85:41:17:de:86";
 // [PHASE0] Set true if Phase 0 shows pace fields encoded as uint16.
-constexpr bool kPaceIsUint16 = false;
+constexpr bool kPaceIsUint16 = false;  // Phase 0: T3S Plus never sends pace
 
 // ---- Footpod output --------------------------------------------------------------
 constexpr uint32_t kRscNotifyIntervalMs = 1000;   // Garmin expects ~1 Hz

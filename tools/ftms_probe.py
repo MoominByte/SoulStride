@@ -150,7 +150,7 @@ async def cmd_dump(a: argparse.Namespace) -> None:
                  for ch in s["characteristics"])
     report["verdict"] = {"ftms": has_ftms, "control_point": has_cp}
     path = RECON_DIR / "gatt-dump.json"
-    path.write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["verdict"], indent=2))
     print(f"Saved {path}")
 
@@ -158,7 +158,7 @@ async def cmd_dump(a: argparse.Namespace) -> None:
 async def cmd_watch(a: argparse.Namespace) -> None:
     RECON_DIR.mkdir(parents=True, exist_ok=True)
     log = RECON_DIR / "treadmill-data-log.jsonl"
-    with log.open("w") as f:
+    with log.open("w", encoding="utf-8") as f:
         def on_data(_, data: bytearray) -> None:
             d = decode_treadmill(bytes(data), a.pace_u16)
             d["t"] = dt.datetime.now().isoformat(timespec="milliseconds")

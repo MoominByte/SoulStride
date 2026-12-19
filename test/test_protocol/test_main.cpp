@@ -224,6 +224,27 @@ void test_safety_start_and_link() {
   TEST_ASSERT_TRUE(g.linkLost(6500));
 }
 
+// Real frames captured from the Yesoul T3S Plus during Phase 0
+// (docs/recon/treadmill-data-log.jsonl). Each record is split in two notifications.
+void test_yesoul_t3s_plus_frames() {
+  ftms::TreadmillData d;
+  // Frame 1: More Data set, distance + incline + energy + MET + elapsed.
+  const uint8_t a[] = {0x8d, 0x06, 0x8e, 0x00, 0x00, 0x32, 0x00, 0x32, 0x00,
+                       0x0a, 0x00, 0xff, 0xff, 0xff, 0x00, 0xcd, 0x00};
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(a, sizeof a, d));
+  TEST_ASSERT_FALSE(d.has_speed);
+  TEST_ASSERT_EQUAL_UINT32(142, d.distance_m);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, d.incline_pct);
+  TEST_ASSERT_EQUAL_UINT16(10, d.energy_total_kcal);
+  TEST_ASSERT_EQUAL_UINT16(205, d.elapsed_s);
+  // Frame 2: speed only, reserved bit 13 + 3 vendor bytes that must be ignored.
+  const uint8_t b[] = {0x00, 0x20, 0xf4, 0x01, 0x06, 0x00, 0x00};
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(b, sizeof b, d));
+  TEST_ASSERT_TRUE(d.has_speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, d.speed_kmh);
+  TEST_ASSERT_FALSE(d.has_distance);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -242,5 +263,6 @@ int main(int, char**) {
   RUN_TEST(test_distance_tracker);
   RUN_TEST(test_safety_clamps);
   RUN_TEST(test_safety_start_and_link);
+  RUN_TEST(test_yesoul_t3s_plus_frames);
   return UNITY_END();
 }

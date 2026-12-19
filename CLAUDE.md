@@ -6,7 +6,8 @@ Instructions pour Claude Code. Lis ce fichier en entier avant toute modification
 Firmware pour **Seeed Studio XIAO ESP32-C6** qui se connecte au tapis **Yesoul T3S Plus** en BLE (FTMS) et ré-émet la vitesse et la distance comme **footpod BLE (RSC)** vers une **montre Garmin**. Le contrôle du tapis (vitesse, inclinaison, start/stop) vient ensuite, en option.
 
 ## État actuel
-- **Phase 0, reconnaissance : NON FAITE.** On ne sait pas encore si le tapis expose FTMS (0x1826) ni s'il accepte le Control Point (0x2AD9). Résultats attendus dans `docs/recon/treadmill-profile.md`.
+- **Phase 0, reconnaissance : FAITE (2026-12-19), scénario A.** Le tapis expose FTMS 0x1826 et le Control Point 0x2AD9 accepte Request Control, Start, Speed, Incline, Pause et Stop. Détails dans `docs/recon/treadmill-profile.md`.
+- Treadmill Data arrive en **deux notifications par seconde** : `0x068D` (distance, inclinaison, etc., sans la vitesse) et `0x2000` (la vitesse seule + 3 octets propriétaires). `StateStore::update` doit **fusionner** ces notifications : c'est la première chose à corriger en phase 1.
 - `lib/protocol/` : **fait et testé** (16 tests). Contient le décodage FTMS, l'encodage RSC, le modèle de cadence et le garde-fou de sécurité.
 - `src/ble/*.cpp` : **squelettes.** Le plan d'implémentation détaillé est en commentaire en tête de chaque fichier.
 - Le firmware n'a encore jamais été compilé pour la cible. À la première compilation, vérifie les versions de plateforme et de bibliothèques dans `platformio.ini`.
@@ -25,7 +26,7 @@ pip install bleak && python tools/ftms_probe.py scan   # outil de reconnaissance
 ## Règles NON négociables
 1. **Sécurité d'abord.** Toute commande de vitesse ou d'inclinaison passe par `SafetyGovernor` (`lib/protocol/src/safety.h`). Aucun chemin ne doit écrire sur le Control Point sans clamp.
 2. **Pas de démarrage de courroie à distance** sans confirmation locale récente (bouton BOOT GPIO9 ou confirmation explicite dans l'UI). Si le lien avec le client qui contrôle est perdu, le firmware envoie **pause**.
-3. `config::kEnableControl` reste `false` tant que la phase 0 n'a pas confirmé un Control Point fonctionnel.
+3. `config::kEnableControl` reste `false` tant que le chemin de contrôle du firmware n'est pas codé et testé (phase 2). La phase 0 a confirmé que le Control Point fonctionne.
 4. **Ne lance jamais `tools/ftms_probe.py control`** toi-même : la courroie bouge. C'est à l'utilisateur de le faire, debout sur les rails latéraux, avec la clé de sécurité attachée. Les commandes `scan`, `dump` et `watch` sont en lecture seule et sans danger.
 5. Limites matérielles du T3S Plus : **1–14 km/h, 0–10 %**. Ne les élargis jamais dans `config.h`.
 
