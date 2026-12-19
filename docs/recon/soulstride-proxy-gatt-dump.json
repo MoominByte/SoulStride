@@ -1,0 +1,208 @@
+{
+  "address": "98:88:E0:7F:92:F6",
+  "date": "2026-12-19T16:07:06.275302",
+  "services": [
+    {
+      "uuid": "00001800-0000-1000-8000-00805f9b34fb",
+      "description": "Generic Access Profile",
+      "characteristics": [
+        {
+          "uuid": "00002a00-0000-1000-8000-00805f9b34fb",
+          "description": "Device Name",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "53 6f 75 6c 53 74 72 69 64 65",
+          "value_text": "SoulStride"
+        },
+        {
+          "uuid": "00002a01-0000-1000-8000-00805f9b34fb",
+          "description": "Appearance",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "41 04",
+          "value_text": "A\u0004"
+        }
+      ]
+    },
+    {
+      "uuid": "00001801-0000-1000-8000-00805f9b34fb",
+      "description": "Generic Attribute Profile",
+      "characteristics": [
+        {
+          "uuid": "00002a05-0000-1000-8000-00805f9b34fb",
+          "description": "Service Changed",
+          "properties": [
+            "indicate"
+          ]
+        },
+        {
+          "uuid": "00002b3a-0000-1000-8000-00805f9b34fb",
+          "description": "Server Supported Features",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "00",
+          "value_text": "\u0000"
+        },
+        {
+          "uuid": "00002b29-0000-1000-8000-00805f9b34fb",
+          "description": "Client Supported Features",
+          "properties": [
+            "write",
+            "read"
+          ],
+          "value_hex": "00",
+          "value_text": "\u0000"
+        }
+      ]
+    },
+    {
+      "uuid": "00001814-0000-1000-8000-00805f9b34fb",
+      "description": "Running Speed and Cadence",
+      "characteristics": [
+        {
+          "uuid": "00002a53-0000-1000-8000-00805f9b34fb",
+          "description": "RSC Measurement",
+          "properties": [
+            "notify"
+          ]
+        },
+        {
+          "uuid": "00002a54-0000-1000-8000-00805f9b34fb",
+          "description": "RSC Feature",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "07 00",
+          "value_text": "\u0007\u0000"
+        },
+        {
+          "uuid": "00002a5d-0000-1000-8000-00805f9b34fb",
+          "description": "Sensor Location",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "02",
+          "value_text": "\u0002"
+        }
+      ]
+    },
+    {
+      "uuid": "0000180a-0000-1000-8000-00805f9b34fb",
+      "description": "Device Information",
+      "characteristics": [
+        {
+          "uuid": "00002a29-0000-1000-8000-00805f9b34fb",
+          "description": "Manufacturer Name String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "53 6f 75 6c 53 74 72 69 64 65",
+          "value_text": "SoulStride"
+        },
+        {
+          "uuid": "00002a24-0000-1000-8000-00805f9b34fb",
+          "description": "Model Number String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "58 49 41 4f 2d 43 36 20 66 6f 6f 74 70 6f 64",
+          "value_text": "XIAO-C6 footpod"
+        },
+        {
+          "uuid": "00002a26-0000-1000-8000-00805f9b34fb",
+          "description": "Firmware Revision String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "30 2e 31 2e 30",
+          "value_text": "0.1.0"
+        }
+      ]
+    },
+    {
+      "uuid": "00001826-0000-1000-8000-00805f9b34fb",
+      "description": "Fitness Machine",
+      "characteristics": [
+        {
+          "uuid": "00002acc-0000-1000-8000-00805f9b34fb",
+          "description": "Fitness Machine Feature",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "0c 12 00 00 03 00 00 00",
+          "decoded": {
+            "machine": "0x0000120c",
+            "target": "0x00000003",
+            "target_speed": true,
+            "target_incline": true
+          }
+        },
+        {
+          "uuid": "00002ad4-0000-1000-8000-00805f9b34fb",
+          "description": "Supported Speed Range",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "64 00 78 05 0a 00",
+          "decoded": {
+            "min_kmh": 1.0,
+            "max_kmh": 14.0,
+            "step_kmh": 0.1
+          }
+        },
+        {
+          "uuid": "00002ad5-0000-1000-8000-00805f9b34fb",
+          "description": "Supported Inclination Range",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "00 00 64 00 0a 00",
+          "decoded": {
+            "min_pct": 0.0,
+            "max_pct": 10.0,
+            "step_pct": 1.0
+          }
+        },
+        {
+          "uuid": "00002acd-0000-1000-8000-00805f9b34fb",
+          "description": "Treadmill Data",
+          "properties": [
+            "notify"
+          ]
+        },
+        {
+          "uuid": "00002ad3-0000-1000-8000-00805f9b34fb",
+          "description": "Training Status",
+          "properties": [
+            "read",
+            "notify"
+          ],
+          "value_hex": "00 01",
+          "value_text": "\u0000\u0001"
+        },
+        {
+          "uuid": "00002ada-0000-1000-8000-00805f9b34fb",
+          "description": "Fitness Machine Status",
+          "properties": [
+            "notify"
+          ]
+        },
+        {
+          "uuid": "00002ad9-0000-1000-8000-00805f9b34fb",
+          "description": "Fitness Machine Control Point",
+          "properties": [
+            "write",
+            "indicate"
+          ]
+        }
+      ]
+    }
+  ],
+  "verdict": {
+    "ftms": true,
+    "control_point": true
+  }
+}
