@@ -23,8 +23,9 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [x] `RscServer::loop` branché sur `g_state` + `StrideModel` + `DistanceTracker`
 - [x] LED d'état (rapide = recherche du tapis, lent = tapis sans montre, fixe = les deux)
 - [ ] 👤 Test réel de 20 min : distance montre vs console
-  - 2026-12-19, course de 2 km : la vitesse suit, mais la montre a perdu le lien 70 s (code 520, délai de supervision dépassé) → puissance TX à +9 dBm
-  - 2026-12-19, course de 1 km : vitesse suivie jusqu'au bout, aucune coupure dans les 313 m couverts par le log. La montre impose un intervalle de 1 s avec un délai de supervision de 4 s. **Comparaison des distances à faire**
+  - 2026-12-19, course de 2 km : console 2,00 km, montre et Connect 1,97 km (**−1,5 %**). La montre a perdu le lien 70 s en pleine course (code 520, délai de supervision dépassé) et a estimé ce passage au poignet (vitesse max 10,7 km/h enregistrée alors que le tapis plafonnait à 9,6). → puissance TX à +9 dBm
+  - 2026-12-19, course de 1 km (TX +9 dBm) : console 1,00 km / 6:49, montre 1,00 km / 6:47, Connect 1,00 km / 6:48 → **écart < 1 %** (à la résolution d'affichage de 10 m). Aucune coupure. La montre impose un intervalle de 1 s avec un délai de supervision de 4 s
+  - Reste à faire : 3 km sans coupure, log complet enregistré avec `pio device monitor -f time -f log2file`
 
 **Acceptation** :
 - la montre affiche la vitesse du tapis avec moins de 2 s de latence ; ✅ (2026-12-19)
