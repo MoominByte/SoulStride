@@ -222,8 +222,12 @@ async def cmd_control(a: argparse.Namespace) -> None:
             (b"\x08\x01", "Stop"),
         ]
         for payload, label in steps:
-            if input(f"Send '{label}'? [y/N/q] ").strip().lower() == "q":
+            answer = input(f"Send '{label}'? [y/N/q] ").strip().lower()
+            if answer == "q":
                 break
+            if answer != "y":  # default is No: skip this step
+                print("   skipped")
+                continue
             await send(payload, label)
         await send(b"\x08\x01", "Stop (final)")
 
