@@ -35,6 +35,36 @@
 
 À noter pour chaque étape : la commande, la réaction de la courroie et les lignes `Control …` du log.
 
+## Page web (téléphone)
+La version `xiao_esp32c6_control` active aussi le Wi-Fi et une page web mobile.
+
+### Premier démarrage : choisir le réseau Wi-Fi
+1. Sans réseau enregistré, le XIAO crée le point d'accès **SoulStride-setup**, mot de passe **soulstride**.
+2. Sur le téléphone, rejoindre ce réseau, puis ouvrir **http://192.168.4.1/setup**.
+3. Entrer le nom et le mot de passe du Wi-Fi de la maison → « Enregistrer et redémarrer ».
+4. Le XIAO redémarre et rejoint le réseau. Le moniteur série affiche l'adresse : `Wi-Fi: connected, http://soulstride.local or http://192.168.x.y`.
+5. Si le réseau est introuvable pendant 20 s, le point d'accès SoulStride-setup revient (le XIAO continue d'essayer le réseau en parallèle).
+
+### Utiliser la page
+Ouvrir **http://soulstride.local** (ou l'adresse IP affichée) sur le téléphone, connecté au même Wi-Fi.
+- Pastilles en haut : connexion de la page, tapis, contrôle, fenêtre BOOT (secondes restantes).
+- **Start** : appuyer d'abord sur **BOOT** sur le boîtier, puis Start dans les 30 s.
+- **− / + 0,5 km/h**, raccourcis **5 / 8 / 10 / 12**, **− / + 1 %**, **Pause**, **Stop**.
+- Les refus s'affichent en jaune (par exemple « Courroie arrêtée : fais Start d'abord »).
+
+### Sécurité propre à la page
+- Le téléphone qui a envoyé la dernière commande devient le « contrôleur ». Il envoie un signal chaque seconde.
+- **Si le contrôleur se tait plus de 5 s** (écran verrouillé, page fermée, Wi-Fi perdu) **ou se déconnecte, le tapis se met en pause.**
+- Un téléphone qui regarde seulement (aucune commande envoyée) ne déclenche jamais de pause.
+
+### Déroulé proposé (sur les rails, clé de sécurité attachée)
+1. Ouvrir la page : les pastilles passent au vert « En ligne » et « Tapis connecté ».
+2. **Start sans BOOT** → message jaune, rien ne bouge.
+3. **BOOT** puis **Start** → la courroie démarre.
+4. **8** → montée par paliers jusqu'à 8 km/h. **− 0,5** → 7,5.
+5. **+ 1 %** deux fois → 2 %.
+6. **Verrouiller l'écran du téléphone** → le tapis doit se mettre en **pause en 6 s au plus** (log : `Control client silent -> pausing belt` ou `controlling phone disconnected`).
+7. Rouvrir la page, BOOT + Start, puis **Stop**.
+
 ## Ce qui n'est pas encore fait
-- Interface web et heartbeat (pause si le téléphone se tait plus de 5 s).
-- Lecteur de séances d'intervalles branché (la logique `WorkoutPlayer` est prête et testée).
+- Lecteur de séances d'intervalles branché sur la page (la logique `WorkoutPlayer` est prête et testée).

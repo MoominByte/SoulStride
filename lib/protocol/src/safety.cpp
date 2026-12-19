@@ -23,6 +23,11 @@ bool SafetyGovernor::startAllowed(uint32_t now, uint32_t window) const {
   return has_confirm_ && (now - confirm_ms_) <= window;  // wrap-safe
 }
 
+uint32_t SafetyGovernor::startWindowLeftMs(uint32_t now, uint32_t window) const {
+  if (!startAllowed(now, window)) return 0;
+  return window - (now - confirm_ms_);
+}
+
 bool SafetyGovernor::linkLost(uint32_t now) const {
   return has_hb_ && (now - last_hb_ms_) > lim_.link_loss_pause_ms;
 }

@@ -3,6 +3,7 @@
 
 #include <cstring>
 
+#include "command.h"
 #include "control.h"
 #include "ftms.h"
 #include "rsc.h"
@@ -220,6 +221,9 @@ void test_safety_start_and_link() {
   g.noteLocalConfirm(1000);
   TEST_ASSERT_TRUE(g.startAllowed(20000));
   TEST_ASSERT_FALSE(g.startAllowed(40000));
+  TEST_ASSERT_EQUAL_UINT32(30000, g.startWindowLeftMs(1000));
+  TEST_ASSERT_EQUAL_UINT32(11000, g.startWindowLeftMs(20000));
+  TEST_ASSERT_EQUAL_UINT32(0, g.startWindowLeftMs(40000));
   TEST_ASSERT_FALSE(g.linkLost(0));
   g.heartbeat(1000);
   TEST_ASSERT_FALSE(g.linkLost(5000));
@@ -552,6 +556,57 @@ void test_control_belt_stop_drops_targets() {
   TEST_ASSERT_EQUAL(0, q.nextWrite(5000, running(1.0f), b));  // no ramp
 }
 
+// ---- Text commands + mailbox (phase 2) ---------------------------------------
+
+void test_command_parse() {
+  Command c = parseCommand("speed 8.5");
+  TEST_ASSERT_TRUE(c.kind == CommandKind::Speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.5f, c.value);
+  c = parseCommand("  incline   2  ");
+  TEST_ASSERT_TRUE(c.kind == CommandKind::Incline);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 2.0f, c.value);
+  TEST_ASSERT_TRUE(parseCommand("start").kind == CommandKind::Start);
+  TEST_ASSERT_TRUE(parseCommand("pause\r").kind == CommandKind::Pause);
+  TEST_ASSERT_TRUE(parseCommand("stop").kind == CommandKind::Stop);
+  TEST_ASSERT_TRUE(parseCommand("hb").kind == CommandKind::Heartbeat);
+  TEST_ASSERT_TRUE(parseCommand("status").kind == CommandKind::Status);
+  TEST_ASSERT_TRUE(parseCommand("help").kind == CommandKind::Help);
+}
+
+void test_command_parse_rejects() {
+  TEST_ASSERT_TRUE(parseCommand("").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand(nullptr).kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed abc").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed 8x").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed nan").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed inf").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed5").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("start now").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("START").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("include 0").kind == CommandKind::Unknown);
+}
+
+void test_mailbox_fifo_and_full() {
+  SpscMailbox<int, 4> m;  // holds 3
+  int v = 0;
+  TEST_ASSERT_FALSE(m.pop(v));
+  TEST_ASSERT_TRUE(m.push(1));
+  TEST_ASSERT_TRUE(m.push(2));
+  TEST_ASSERT_TRUE(m.push(3));
+  TEST_ASSERT_FALSE(m.push(4));  // full: dropped, never overwrites
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(1, v);
+  TEST_ASSERT_TRUE(m.push(5));   // wraps
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(2, v);
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(3, v);
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(5, v);
+  TEST_ASSERT_FALSE(m.pop(v));
+}
+
 // ---- Workout player (phase 2) -----------------------------------------------------
 
 static const WorkoutStep kIntervals[] = {
@@ -650,6 +705,9 @@ int main(int, char**) {
   RUN_TEST(test_control_stale_response_ignored);
   RUN_TEST(test_control_reset_on_link_loss);
   RUN_TEST(test_control_belt_stop_drops_targets);
+  RUN_TEST(test_command_parse);
+  RUN_TEST(test_command_parse_rejects);
+  RUN_TEST(test_mailbox_fifo_and_full);
   RUN_TEST(test_workout_load_validation);
   RUN_TEST(test_workout_steps_and_finish);
   RUN_TEST(test_workout_pause_freezes_clock);

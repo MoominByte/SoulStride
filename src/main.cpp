@@ -13,6 +13,10 @@
 #include "ble/rsc_server.h"
 #include "config.h"
 #include "console.h"
+#if SOULSTRIDE_ENABLE_WIFI
+#include "net/web_ui.h"
+#include "net/wifi_manager.h"
+#endif
 #include "safety.h"
 #include "treadmill_state.h"
 
@@ -81,6 +85,10 @@ void setup() {
 #endif
   if (config::kEnableControl)
     log_w("CONTROL build: the belt can be commanded (serial console, type 'help')");
+#if SOULSTRIDE_ENABLE_WIFI
+  g_wifi.begin();
+  g_web.begin();
+#endif
 }
 
 void loop() {
@@ -91,6 +99,10 @@ void loop() {
   g_rsc.loop(now);
   pollConfirmButton(now);
   if (config::kEnableControl) consolePoll(now);
+#if SOULSTRIDE_ENABLE_WIFI
+  g_wifi.loop(now);
+  g_web.loop(now);
+#endif
   updateLed(now);
   logStatus(now);
 

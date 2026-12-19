@@ -34,9 +34,9 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 
 ## Phase 2 — Contrôle bidirectionnel (seulement dans le scénario A)
 - [x] `FtmsClient` : indication 0x2AD9, Request Control, file de commandes avec attente de réponse (timeout 3 s). Codé, env `xiao_esp32c6_control` + console série. **Essai sur le tapis le 2026-12-19** (`docs/05-phase2-essai-controle.md`) : start refusé sans BOOT ✅, start avec BOOT ✅, speed 3 ✅, incline 2 puis 0 ✅, pause ✅, stop ✅, commande inconnue rejetée ✅. Second essai : montée par paliers 3 → 5 → 7 → 8 km/h ✅ ; `speed 8` pendant une pause n'a rien fait bouger ✅, **mais elle était mémorisée et appliquée après BOOT + start** → corrigé : consignes refusées tant que la courroie est arrêtée. Troisième essai : `speed 8` en pause refusé ✅, BOOT + start repart à 1 km/h sans reprise ✅, montée 8 → 14 par paliers ✅, `speed 16` ramené à 14 ✅, descente 14 → 1 par paliers ✅, stop ✅. **Chemin de contrôle validé sur le tapis.**
-- [ ] Wi-Fi : point d'accès « SoulStride-setup » au premier démarrage, puis mode station (identifiants en NVS)
-- [ ] `WebUi` : page mobile (WebSocket) avec vitesse +/−, inclinaison +/−, start/pause/stop, presets, état en direct
-- [ ] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s
+- [x] Wi-Fi : point d'accès « SoulStride-setup » au premier démarrage, puis mode station (identifiants en NVS). Codé, **essai à faire** (👤)
+- [x] `WebUi` : page mobile (WebSocket) avec vitesse +/−, inclinaison +/−, start/pause/stop, presets, état en direct. Codé, **essai à faire** (👤, `docs/05-phase2-essai-controle.md`)
+- [x] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s ou déconnexion du téléphone qui contrôle. Codé, **essai à faire** (👤)
 - [x] Confirmation locale (bouton BOOT) pour autoriser start (vérifiée aussi au moment de l'envoi)
 - [ ] Séances d'intervalles simples (JSON : liste de {durée, vitesse, inclinaison})
 - [x] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`) : `ControlQueue` (`control.h`) et `WorkoutPlayer` (`workout.h`), 18 tests
