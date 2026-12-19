@@ -39,7 +39,7 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [ ] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s
 - [ ] Confirmation locale (bouton BOOT) pour autoriser start
 - [ ] Séances d'intervalles simples (JSON : liste de {durée, vitesse, inclinaison})
-- [ ] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`)
+- [x] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`) : `ControlQueue` (`control.h`) et `WorkoutPlayer` (`workout.h`), 18 tests
 
 **Acceptation** : toute commande hors limites est clampée, la perte du téléphone met le tapis en pause en moins de 6 s, et aucun start n'est possible sans appui sur le bouton.
 
