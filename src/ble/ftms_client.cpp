@@ -50,6 +50,7 @@
 #include "../treadmill_state.h"
 #include "control.h"
 #include "ftms.h"
+#include "ftms_proxy.h"
 
 namespace soulstride {
 
@@ -158,6 +159,7 @@ void onTreadmillData(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
 void onMachineStatus(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
                      bool) {
   if (len >= 1) log_i("Machine status 0x%02X (%u bytes)", data[0], unsigned(len));
+  if (config::kEnableFtmsProxy) g_proxy.relayMachineStatus(data, len);
 }
 
 void onTrainingStatus(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,

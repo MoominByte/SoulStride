@@ -44,7 +44,7 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 **Acceptation** : toute commande hors limites est clampée, la perte du téléphone met le tapis en pause en moins de 6 s, et aucun start n'est possible sans appui sur le bouton.
 
 ## Phase 3 — Intégrations
-- [ ] `FtmsProxy` : serveur FTMS 0x1826 qui relaie Treadmill Data et transmet le Control Point via `SafetyGovernor`
+- [x] `FtmsProxy` : serveur FTMS 0x1826 qui relaie Treadmill Data et transmet le Control Point via `SafetyGovernor`. Codé (env `xiao_esp32c6_control`), **essai à faire** (👤, `docs/06-phase3-proxy-ftms.md`)
 - [ ] 👤 Tester Zwift et une app Connect IQ FTMS via le proxy
 - [ ] MQTT + autodiscovery Home Assistant (capteurs + `number`/`button` pour le contrôle)
 - [ ] OTA (ArduinoOTA ou mise à jour par la page web)

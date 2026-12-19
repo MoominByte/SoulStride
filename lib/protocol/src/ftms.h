@@ -69,6 +69,13 @@ struct TreadmillData {
 bool parseTreadmillData(const uint8_t* data, size_t len, TreadmillData& out,
                         bool pace_is_uint16 = false);
 
+// Encodes `d` as ONE Treadmill Data notification for the FTMS proxy:
+// instantaneous speed (always) + total distance, inclination / ramp,
+// expended energy and elapsed time when present. At most kTreadmillDataMax
+// bytes (fits the default 20-byte ATT payload). Returns the length.
+constexpr size_t kTreadmillDataMax = 18;
+size_t encodeTreadmillData(const TreadmillData& d, uint8_t* buf);
+
 // Folds a (possibly partial) notification into an accumulated record: every
 // field group `part` carries overwrites the one in `acc`, every group it lacks
 // is kept. Needed because some treadmills (Yesoul T3S Plus) split one record
@@ -132,6 +139,21 @@ struct ControlResponse {
   ResultCode result = ResultCode::OperationFailed;
 };
 bool parseControlResponse(const uint8_t* data, size_t len, ControlResponse& out);
+
+// ---- Server side (FTMS proxy): what a client app writes to 0x2AD9 ---------------
+struct ControlRequest {
+  OpCode op = OpCode::RequestControl;
+  float value = 0;                    // speed km/h or incline %
+  StopKind stop = StopKind::Stop;     // for StopOrPause
+};
+// False for an empty write. Unknown opcodes parse (value 0) so the caller
+// can answer NotSupported; a known opcode with a wrong length sets
+// `bad_length` (answer InvalidParameter).
+bool parseControlRequest(const uint8_t* data, size_t len, ControlRequest& out,
+                         bool& bad_length);
+// Writes the 3-byte indication 0x80 <request opcode> <result>.
+size_t encodeControlResponse(uint8_t* buf, uint8_t request_opcode,
+                             ResultCode result);
 
 const char* resultCodeName(ResultCode rc);
 

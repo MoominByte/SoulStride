@@ -1,4 +1,5 @@
 // SoulStride — BLE peripheral exposing an RSC foot pod for the Garmin watch.
+// Owns the NimBLE server; the FTMS proxy adds its service to the same server.
 #pragma once
 
 #include <atomic>
@@ -12,18 +13,22 @@ namespace soulstride {
 
 class RscServer {
  public:
+  // Creates the server and the RSC + Device Information services. Call
+  // startAdvertising() once every service (FTMS proxy too) exists.
   void begin();
+  void startAdvertising();
   // Call from loop(): sends one RSC Measurement per kRscNotifyIntervalMs.
   void loop(uint32_t now_ms);
   bool watchConnected() const { return subscribed_.load(); }
 
   // Called from the NimBLE host task (server/characteristic callbacks).
-  void onSubscribeChanged(bool notifying) { subscribed_.store(notifying); }
+  void onSubscribeChanged(uint16_t conn_handle, bool notifying);
+  void onDisconnect(uint16_t conn_handle);
 
  private:
-  void startAdvertising();
-
+  static constexpr uint16_t kNoConn = 0xFFFF;
   std::atomic<bool> subscribed_{false};
+  std::atomic<uint16_t> watch_conn_{kNoConn};
   NimBLECharacteristic* measurement_ = nullptr;
   DistanceTracker distance_;
   uint32_t last_notify_ms_ = 0;

@@ -38,6 +38,8 @@
 
 #include "../config.h"
 #include "../treadmill_state.h"
+#include "ftms.h"
+#include "ftms_proxy.h"
 #include "rsc.h"
 #include "stride_model.h"
 
@@ -70,6 +72,10 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     // Ask for a longer supervision timeout (the watch may refuse).
     server->updateConnParams(info.getConnHandle(), 24, 48, 0,
                              config::kWatchSupervisionTimeout);
+    // NimBLE stops advertising on connect: keep a slot open for an FTMS app
+    // (treadmill + watch + app = the 3 connections the stack allows).
+    if (config::kEnableFtmsProxy && server->getConnectedCount() < 2)
+      NimBLEDevice::startAdvertising();
   }
   void onConnParamsUpdate(NimBLEConnInfo& info) override {
     log_i("Watch link params: interval %u x1.25 ms, latency %u, timeout %u x10 ms",
@@ -82,20 +88,22 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onMTUChange(uint16_t mtu, NimBLEConnInfo&) override {
     log_i("Watch MTU %u", mtu);
   }
-  void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int reason) override {
-    log_i("Watch disconnected (reason %d), advertising again", reason);
-    g_rsc.onSubscribeChanged(false);
+  void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
+    log_i("Central %u disconnected (reason %d), advertising again",
+          info.getConnHandle(), reason);
+    g_rsc.onDisconnect(info.getConnHandle());
+    if (config::kEnableFtmsProxy) g_proxy.onDisconnect(info.getConnHandle());
     // advertiseOnDisconnect(true) restarts advertising for us.
   }
 };
 
 class MeasurementCallbacks : public NimBLECharacteristicCallbacks {
-  void onSubscribe(NimBLECharacteristic*, NimBLEConnInfo&,
+  void onSubscribe(NimBLECharacteristic*, NimBLEConnInfo& info,
                    uint16_t sub_value) override {
     const bool notifying = (sub_value & 0x0001) != 0;
     log_i("Watch %s RSC measurements",
           notifying ? "subscribed to" : "unsubscribed from");
-    g_rsc.onSubscribeChanged(notifying);
+    g_rsc.onSubscribeChanged(info.getConnHandle(), notifying);
   }
 };
 
@@ -143,27 +151,60 @@ void RscServer::begin() {
   dis->createCharacteristic(NimBLEUUID(uint16_t(0x2A26)), NIMBLE_PROPERTY::READ)
       ->setValue(SOULSTRIDE_FW_VERSION);
 
-  startAdvertising();
 #ifdef SOULSTRIDE_FAKE_SPEED
   log_w("FAKE SPEED build: reporting a constant %.1f km/h",
         double(SOULSTRIDE_FAKE_SPEED));
 #endif
-  log_i("RSC server: advertising foot pod '%s'", config::kDeviceName);
+  log_i("RSC server: foot pod '%s' ready", config::kDeviceName);
+}
+
+void RscServer::onSubscribeChanged(uint16_t conn_handle, bool notifying) {
+  if (notifying) {
+    watch_conn_.store(conn_handle);
+    subscribed_.store(true);
+  } else if (watch_conn_.load() == conn_handle) {
+    subscribed_.store(false);
+    watch_conn_.store(kNoConn);
+  }
+}
+
+void RscServer::onDisconnect(uint16_t conn_handle) {
+  if (watch_conn_.load() != conn_handle) return;  // an FTMS app, not the watch
+  subscribed_.store(false);
+  watch_conn_.store(kNoConn);
 }
 
 void RscServer::startAdvertising() {
   // Everything Garmin needs sits in the primary (legacy) advertising packet:
   // flags 3 + UUID list 4 + appearance 4 + name 2+len  (31 bytes max).
+  // With the FTMS proxy: + 2 bytes for 0x1826 in the UUID list (25 bytes),
+  // and the FTMS service data (flags + treadmill type) in the scan response.
   NimBLEAdvertisementData adv;
   adv.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
-  adv.setCompleteServices16({NimBLEUUID(rsc::kServiceUuid)});
+  if (config::kEnableFtmsProxy)
+    adv.setCompleteServices16(
+        {NimBLEUUID(rsc::kServiceUuid), NimBLEUUID(ftms::kServiceUuid)});
+  else
+    adv.setCompleteServices16({NimBLEUUID(rsc::kServiceUuid)});
   adv.setAppearance(rsc::kAppearanceInShoe);
   adv.setName(config::kDeviceName);
 
   NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
   advertising->setAdvertisementData(adv);
-  advertising->enableScanResponse(false);
-  if (!advertising->start()) log_e("RSC advertising failed to start");
+  if (config::kEnableFtmsProxy) {
+    // FTMS service data: Flags (bit 0 = machine available), Fitness Machine
+    // Type (bit 0 = treadmill).
+    const uint8_t ftms_sd[3] = {0x01, 0x01, 0x00};
+    NimBLEAdvertisementData scan;
+    scan.setServiceData(NimBLEUUID(ftms::kServiceUuid), ftms_sd, sizeof ftms_sd);
+    advertising->setScanResponseData(scan);
+    advertising->enableScanResponse(true);
+  } else {
+    advertising->enableScanResponse(false);
+  }
+  if (!advertising->start()) log_e("Advertising failed to start");
+  log_i("Advertising '%s' (%s)", config::kDeviceName,
+        config::kEnableFtmsProxy ? "foot pod + FTMS proxy" : "foot pod");
 }
 
 void RscServer::loop(uint32_t now_ms) {
@@ -194,8 +235,9 @@ void RscServer::loop(uint32_t now_ms) {
 #endif
 
   // Keep notifying (speed 0 when the treadmill is gone) so the watch keeps
-  // the sensor instead of dropping it.
-  if (!subscribed_.load()) return;
+  // the sensor instead of dropping it. NimBLE only sends to subscribed
+  // centrals (watch, and an FTMS app that also reads RSC), so no gating on
+  // watchConnected(), which is only a best-effort hint for the LED.
   rsc::Measurement m;
   m.speed_kmh = speed;
   m.cadence_spm = g_stride.cadence(speed);
