@@ -10,7 +10,8 @@
 //     moment it is sent (range + max step vs. the belt's measured value);
 //   - Start is only sent with a recent local confirmation;
 //   - speed / incline are only sent while the belt is running (a stopped belt
-//     only ever moves through Start);
+//     only ever moves through Start), and a belt that stops (console, safety
+//     key, pause) drops the targets so a later Start never resumes them;
 //   - Pause / Stop pre-empt everything else and are retried on failure;
 //   - one command in flight at a time, 3 s response timeout;
 //   - Request Control is always sent first (and again after a refusal).
@@ -114,6 +115,7 @@ class ControlQueue {
   float last_incline_ = 0;
   uint32_t last_ramp_ms_ = 0;
   bool ramped_once_ = false;
+  bool belt_was_running_ = false;
 
   ControlOp in_flight_ = ControlOp::None;
   float in_flight_value_ = 0;

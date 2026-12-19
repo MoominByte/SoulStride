@@ -104,6 +104,14 @@ size_t ControlQueue::send(ControlOp op, float value, uint32_t now_ms,
 
 size_t ControlQueue::nextWrite(uint32_t now_ms, const MachineView& m,
                                uint8_t* buf) {
+  // Belt stopped since last call (console, safety key, pause): forget the
+  // targets so a later Start doesn't silently resume them.
+  if (belt_was_running_ && !m.belt_running) {
+    clearTargets();
+    has_last_speed_ = has_last_incline_ = false;
+  }
+  belt_was_running_ = m.belt_running;
+
   if (inFlight()) return 0;
 
   // Compute the ramp step now: every value goes through the governor.
@@ -239,6 +247,7 @@ void ControlQueue::reset() {
   clearTargets();
   has_last_speed_ = has_last_incline_ = false;
   ramped_once_ = false;
+  belt_was_running_ = false;
 }
 
 void ControlQueue::pushEvent(ControlOp op, ControlOutcome o, float value) {

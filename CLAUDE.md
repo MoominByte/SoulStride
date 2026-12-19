@@ -8,7 +8,8 @@ Firmware pour **Seeed Studio XIAO ESP32-C6** qui se connecte au tapis **Yesoul T
 ## État actuel
 - **Phase 0, reconnaissance : FAITE (2026-12-19), scénario A.** Le tapis expose FTMS 0x1826 et le Control Point 0x2AD9 accepte Request Control, Start, Speed, Incline, Pause et Stop. Détails dans `docs/recon/treadmill-profile.md`.
 - Treadmill Data arrive en **deux notifications par seconde** : `0x068D` (distance, inclinaison, etc., sans la vitesse) et `0x2000` (la vitesse seule + 3 octets propriétaires). `StateStore::update` les **fusionne** via `ftms::mergeTreadmillData` (fait en phase 1).
-- `lib/protocol/` : **fait et testé** (36 tests). Phase 2 : `ControlQueue` (file du Control Point, clamp au moment de l'envoi) et `WorkoutPlayer` (séances d'intervalles) sont prêts, mais pas encore branchés sur `FtmsClient`. Contient le décodage FTMS, l'encodage RSC, le modèle de cadence et le garde-fou de sécurité.
+- `lib/protocol/` : **fait et testé** (37 tests). Phase 2 : `ControlQueue` (file du Control Point, clamp au moment de l'envoi) et `WorkoutPlayer` (séances d'intervalles).
+- Phase 2 : `ControlQueue` est branchée dans `FtmsClient` (indication 0x2AD9 activée avant toute écriture), avec une console série de test (`src/console.cpp`). `kEnableControl` reste `false` par défaut ; seul l'env `xiao_esp32c6_control` l'active, pour les essais supervisés décrits dans `docs/05-phase2-essai-controle.md`. Contient le décodage FTMS, l'encodage RSC, le modèle de cadence et le garde-fou de sécurité.
 - `src/ble/*.cpp` : `FtmsClient` (lecture seule) et `RscServer` **codés et compilés, pas encore validés sur le matériel**. Le contrôle (phase 2) reste en stub. Env `xiao_esp32c6_fake` : vitesse simulée de 10 km/h pour l'appairage de la montre sans le tapis.
 - Le firmware **compile** pour la cible (2026-12-19). Versions figées dans `platformio.ini` : pioarduino 61.04.00 (core Arduino-ESP32 4.0.0), NimBLE-Arduino 2.6.0.
 

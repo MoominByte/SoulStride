@@ -528,6 +528,23 @@ void test_control_reset_on_link_loss() {
   TEST_ASSERT_EQUAL(0, q.nextWrite(2000, running(8.0f), b));
 }
 
+void test_control_belt_stop_drops_targets() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.setSpeedTarget(12.0f);
+  TEST_ASSERT_EQUAL(3, q.nextWrite(1000, running(6.0f), b));
+  ack(q, ftms::OpCode::SetTargetSpeed, 1100);
+  TEST_ASSERT_TRUE(q.hasSpeedTarget());       // 12 not reached yet
+  q.nextWrite(2000, MachineView{}, b);        // belt stopped at the console
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());
+  // Targets set while stopped (before a Start) are kept.
+  q.setSpeedTarget(7.0f);
+  q.nextWrite(3000, MachineView{}, b);
+  TEST_ASSERT_TRUE(q.hasSpeedTarget());
+}
+
 // ---- Workout player (phase 2) -----------------------------------------------------
 
 static const WorkoutStep kIntervals[] = {
@@ -625,6 +642,7 @@ int main(int, char**) {
   RUN_TEST(test_control_incline_rounded_and_clamped);
   RUN_TEST(test_control_stale_response_ignored);
   RUN_TEST(test_control_reset_on_link_loss);
+  RUN_TEST(test_control_belt_stop_drops_targets);
   RUN_TEST(test_workout_load_validation);
   RUN_TEST(test_workout_steps_and_finish);
   RUN_TEST(test_workout_pause_freezes_clock);

@@ -8,17 +8,21 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 
+#include "app.h"
 #include "ble/ftms_client.h"
 #include "ble/rsc_server.h"
 #include "config.h"
+#include "console.h"
 #include "safety.h"
 #include "treadmill_state.h"
 
 using namespace soulstride;
 
-namespace {
-
+namespace soulstride {
 SafetyGovernor g_safety(config::kSafety);
+}
+
+namespace {
 
 void setLed(bool on) {
   digitalWrite(config::kLedPin, (on != config::kLedActiveLow) ? HIGH : LOW);
@@ -41,9 +45,10 @@ void logStatus(uint32_t now) {
   if (now - last < 10000) return;
   last = now;
   const TreadmillState s = g_state.snapshot();
-  log_i("status: treadmill=%d watch=%d speed=%.2f km/h dist=%lu m incline=%.1f %%",
-        s.connected, g_rsc.watchConnected(), double(s.data.speed_kmh),
-        static_cast<unsigned long>(s.data.distance_m), double(s.data.incline_pct));
+  log_i("status: treadmill=%d watch=%d control=%d speed=%.2f km/h dist=%lu m incline=%.1f %%",
+        s.connected, g_rsc.watchConnected(), s.control_granted,
+        double(s.data.speed_kmh), static_cast<unsigned long>(s.data.distance_m),
+        double(s.data.incline_pct));
 }
 
 void pollConfirmButton(uint32_t now) {
@@ -74,6 +79,8 @@ void setup() {
 #else
   log_w("FAKE SPEED build: treadmill scan disabled");
 #endif
+  if (config::kEnableControl)
+    log_w("CONTROL build: the belt can be commanded (serial console, type 'help')");
 }
 
 void loop() {
@@ -83,6 +90,7 @@ void loop() {
 #endif
   g_rsc.loop(now);
   pollConfirmButton(now);
+  if (config::kEnableControl) consolePoll(now);
   updateLed(now);
   logStatus(now);
 

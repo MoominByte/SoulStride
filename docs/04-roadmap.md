@@ -33,11 +33,11 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - reconnexion automatique après coupure du tapis ou de l'ESP32, sans ré-appairer la montre. ✅ tapis (mise en veille et retour) et montre (reflash sans ré-appairage), 2026-12-19
 
 ## Phase 2 — Contrôle bidirectionnel (seulement dans le scénario A)
-- [ ] `FtmsClient` : indication 0x2AD9, Request Control, file de commandes avec attente de réponse (timeout 3 s)
+- [x] `FtmsClient` : indication 0x2AD9, Request Control, file de commandes avec attente de réponse (timeout 3 s). Codé, env `xiao_esp32c6_control` + console série. **Essai sur le tapis à faire** (👤, `docs/05-phase2-essai-controle.md`)
 - [ ] Wi-Fi : point d'accès « SoulStride-setup » au premier démarrage, puis mode station (identifiants en NVS)
 - [ ] `WebUi` : page mobile (WebSocket) avec vitesse +/−, inclinaison +/−, start/pause/stop, presets, état en direct
 - [ ] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s
-- [ ] Confirmation locale (bouton BOOT) pour autoriser start
+- [x] Confirmation locale (bouton BOOT) pour autoriser start (vérifiée aussi au moment de l'envoi)
 - [ ] Séances d'intervalles simples (JSON : liste de {durée, vitesse, inclinaison})
 - [x] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`) : `ControlQueue` (`control.h`) et `WorkoutPlayer` (`workout.h`), 18 tests
 
