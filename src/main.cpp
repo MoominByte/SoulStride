@@ -13,6 +13,7 @@
 #include "ble/rsc_server.h"
 #include "config.h"
 #include "console.h"
+#include "workout_runner.h"
 #if SOULSTRIDE_ENABLE_WIFI
 #include "net/web_ui.h"
 #include "net/wifi_manager.h"
@@ -98,7 +99,10 @@ void loop() {
 #endif
   g_rsc.loop(now);
   pollConfirmButton(now);
-  if (config::kEnableControl) consolePoll(now);
+  if (config::kEnableControl) {
+    consolePoll(now);
+    workoutLoop(now);
+  }
 #if SOULSTRIDE_ENABLE_WIFI
   g_wifi.loop(now);
   g_web.loop(now);

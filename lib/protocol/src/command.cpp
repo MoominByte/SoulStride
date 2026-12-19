@@ -46,6 +46,10 @@ Command parseCommand(const char* text) {
   else if (wordIs(text, n, "hb")) c.kind = CommandKind::Heartbeat;
   else if (wordIs(text, n, "status")) c.kind = CommandKind::Status;
   else if (wordIs(text, n, "help")) c.kind = CommandKind::Help;
+  else if (wordIs(text, n, "wstart")) c.kind = CommandKind::WorkoutStart;
+  else if (wordIs(text, n, "wpause")) c.kind = CommandKind::WorkoutPause;
+  else if (wordIs(text, n, "wresume")) c.kind = CommandKind::WorkoutResume;
+  else if (wordIs(text, n, "wstop")) c.kind = CommandKind::WorkoutStop;
   return c;
 }
 

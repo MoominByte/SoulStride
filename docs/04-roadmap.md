@@ -38,7 +38,7 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [x] `WebUi` : page mobile (WebSocket) avec vitesse +/−, inclinaison +/−, start/pause/stop, presets, état en direct. **Validé le 2026-12-19** : start refusé sans BOOT, start avec BOOT, vitesse jusqu'à 14 km/h et inclinaison jusqu'à 10 % par paliers, pause, stop
 - [x] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s ou déconnexion du téléphone qui contrôle. **Validé le 2026-12-19** : écran verrouillé courroie en marche → déconnexion détectée, pause acceptée par le tapis en 144 ms. Le délai de 5 s sans signal (connexion ouverte mais muette) n'a pas encore été déclenché en réel
 - [x] Confirmation locale (bouton BOOT) pour autoriser start (vérifiée aussi au moment de l'envoi)
-- [ ] Séances d'intervalles simples (JSON : liste de {durée, vitesse, inclinaison})
+- [x] Séances d'intervalles simples (liste de {durée, vitesse, inclinaison}, saisie sur la page web, format texte `5:00 6 0` par ligne). Codé, **essai à faire** (👤, `docs/05-phase2-essai-controle.md`)
 - [x] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`) : `ControlQueue` (`control.h`) et `WorkoutPlayer` (`workout.h`), 18 tests
 
 **Acceptation** : toute commande hors limites est clampée, la perte du téléphone met le tapis en pause en moins de 6 s, et aucun start n'est possible sans appui sur le bouton.

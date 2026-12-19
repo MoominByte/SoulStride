@@ -571,6 +571,10 @@ void test_command_parse() {
   TEST_ASSERT_TRUE(parseCommand("hb").kind == CommandKind::Heartbeat);
   TEST_ASSERT_TRUE(parseCommand("status").kind == CommandKind::Status);
   TEST_ASSERT_TRUE(parseCommand("help").kind == CommandKind::Help);
+  TEST_ASSERT_TRUE(parseCommand("wstart").kind == CommandKind::WorkoutStart);
+  TEST_ASSERT_TRUE(parseCommand("wpause").kind == CommandKind::WorkoutPause);
+  TEST_ASSERT_TRUE(parseCommand("wresume").kind == CommandKind::WorkoutResume);
+  TEST_ASSERT_TRUE(parseCommand("wstop").kind == CommandKind::WorkoutStop);
 }
 
 void test_command_parse_rejects() {
@@ -670,6 +674,80 @@ void test_workout_late_tick_skips_elapsed_steps() {
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 7.0f, s.speed_kmh);
 }
 
+// ---- Workout parsing + session ----------------------------------------------------
+
+void test_workout_parse_ok() {
+  WorkoutStep s[8];
+  size_t n = 0, bad = 0;
+  TEST_ASSERT_TRUE(parseWorkout("5:00 6 0; 1:00 10,5 1.5\n90 6 0\n\n", kLim,
+                                s, 8, n, bad) == WorkoutParse::Ok);
+  TEST_ASSERT_EQUAL(3, n);
+  TEST_ASSERT_EQUAL_UINT16(300, s[0].duration_s);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.5f, s[1].speed_kmh);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.5f, s[1].incline_pct);
+  TEST_ASSERT_EQUAL_UINT16(90, s[2].duration_s);
+}
+
+void test_workout_parse_errors() {
+  WorkoutStep s[2];
+  size_t n = 0, bad = 0;
+  TEST_ASSERT_TRUE(parseWorkout("", kLim, s, 2, n, bad) == WorkoutParse::Empty);
+  TEST_ASSERT_TRUE(parseWorkout(" ; \n", kLim, s, 2, n, bad) == WorkoutParse::Empty);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 0;60 20 0", kLim, s, 2, n, bad) ==
+                   WorkoutParse::BadLine);  // 20 km/h > 14
+  TEST_ASSERT_EQUAL(2, bad);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 11", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 0.5 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("0 6 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("1:75 6 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("100:00 6 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 6", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 0 9", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 six 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 0;60 6 0;60 6 0", kLim, s, 2, n, bad) ==
+                   WorkoutParse::TooManySteps);
+}
+
+void test_session_never_starts_belt() {
+  static const WorkoutStep st[] = {{60, 8.0f, 1.0f}, {60, 6.0f, 0.0f}};
+  WorkoutSession w;
+  TEST_ASSERT_TRUE(w.start(0, true) == WorkoutSession::Result::NotLoaded);
+  TEST_ASSERT_TRUE(w.load(st, 2) == WorkoutSession::Result::Ok);
+  TEST_ASSERT_TRUE(w.start(0, false) == WorkoutSession::Result::BeltStopped);
+  TEST_ASSERT_FALSE(w.active());
+  TEST_ASSERT_TRUE(w.start(1000, true) == WorkoutSession::Result::Ok);
+  WorkoutStep a;
+  WorkoutSession::Notice no;
+  TEST_ASSERT_TRUE(w.tick(1000, true, a, no));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.0f, a.speed_kmh);
+  TEST_ASSERT_TRUE(w.load(st, 2) == WorkoutSession::Result::Busy);
+}
+
+void test_session_belt_stop_pauses_until_explicit_resume() {
+  static const WorkoutStep st[] = {{60, 8.0f, 1.0f}, {60, 6.0f, 0.0f}};
+  WorkoutSession w;
+  w.load(st, 2);
+  w.start(0, true);
+  WorkoutStep a;
+  WorkoutSession::Notice no;
+  TEST_ASSERT_TRUE(w.tick(0, true, a, no));
+  TEST_ASSERT_FALSE(w.tick(30000, false, a, no));  // belt stopped (pause)
+  TEST_ASSERT_TRUE(no == WorkoutSession::Notice::PausedBeltStopped);
+  TEST_ASSERT_TRUE(w.player().state() == WorkoutPlayer::State::Paused);
+  // Belt restarted (BOOT + Start): nothing is applied without resume().
+  TEST_ASSERT_FALSE(w.tick(90000, true, a, no));
+  TEST_ASSERT_TRUE(w.resume(90000, false) == WorkoutSession::Result::BeltStopped);
+  TEST_ASSERT_TRUE(w.resume(100000, true) == WorkoutSession::Result::Ok);
+  TEST_ASSERT_TRUE(w.tick(100000, true, a, no));  // current step re-applied
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.0f, a.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(30, w.player().remainingInStepS(100000));  // clock frozen
+  TEST_ASSERT_FALSE(w.tick(110000, true, a, no));
+  TEST_ASSERT_TRUE(w.tick(130000, true, a, no));  // next step
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, a.speed_kmh);
+  TEST_ASSERT_FALSE(w.tick(190000, true, a, no));
+  TEST_ASSERT_TRUE(no == WorkoutSession::Notice::Finished);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -708,6 +786,10 @@ int main(int, char**) {
   RUN_TEST(test_command_parse);
   RUN_TEST(test_command_parse_rejects);
   RUN_TEST(test_mailbox_fifo_and_full);
+  RUN_TEST(test_workout_parse_ok);
+  RUN_TEST(test_workout_parse_errors);
+  RUN_TEST(test_session_never_starts_belt);
+  RUN_TEST(test_session_belt_stop_pauses_until_explicit_resume);
   RUN_TEST(test_workout_load_validation);
   RUN_TEST(test_workout_steps_and_finish);
   RUN_TEST(test_workout_pause_freezes_clock);

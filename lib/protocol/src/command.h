@@ -10,7 +10,8 @@
 namespace soulstride {
 
 enum class CommandKind : uint8_t {
-  Unknown, Help, Status, Heartbeat, Speed, Incline, Start, Pause, Stop
+  Unknown, Help, Status, Heartbeat, Speed, Incline, Start, Pause, Stop,
+  WorkoutStart, WorkoutPause, WorkoutResume, WorkoutStop
 };
 
 struct Command {
@@ -19,7 +20,9 @@ struct Command {
 };
 
 // Parses "speed 8.5", "incline 2", "start", "pause", "stop", "hb", "status",
-// "help". Leading / trailing blanks are ignored, case-sensitive. A speed or
+// "help", "wstart", "wpause", "wresume", "wstop" (workout). Loading a
+// workout ("wload <steps>") carries text and is handled separately with
+// parseWorkout(). Leading / trailing blanks are ignored, case-sensitive. A speed or
 // incline without a number, or with trailing garbage, is Unknown. NaN and
 // infinities are rejected (clamping happens later, in ControlQueue).
 Command parseCommand(const char* text);

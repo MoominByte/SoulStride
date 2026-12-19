@@ -66,5 +66,40 @@ Ouvrir **http://soulstride.local** (ou l'adresse IP affichée) sur le téléphon
 6. **Verrouiller l'écran du téléphone** → le tapis doit se mettre en **pause en 6 s au plus** (log : `Control client silent -> pausing belt` ou `controlling phone disconnected`).
 7. Rouvrir la page, BOOT + Start, puis **Stop**.
 
-## Ce qui n'est pas encore fait
-- Lecteur de séances d'intervalles branché sur la page (la logique `WorkoutPlayer` est prête et testée).
+## Séances d'intervalles (page web)
+Section « Séance » en bas de la page.
+
+### Écrire une séance
+Une étape par ligne : `durée vitesse inclinaison`. La durée s'écrit en secondes (`90`) ou en minutes:secondes (`1:30`). La virgule décimale est acceptée (`6,5`).
+```
+5:00 6 0
+1:00 10 1
+1:00 6 1
+5:00 5 0
+```
+- 32 étapes au maximum, durée de 1 s à 99:59 par étape.
+- Vitesse de 1 à 14 km/h, inclinaison de 0 à 10 %. **Une valeur hors limites fait refuser la séance**, avec le numéro de la ligne en cause : rien n'est ramené en silence.
+- Les boutons **6×1 min**, **Côtes** et **Progressif** remplissent la zone avec une séance type, modifiable avant de charger.
+
+### Déroulement
+1. **Charger** → message « Séance chargée : N étapes, durée totale ».
+2. **BOOT** puis **Start** (la séance ne démarre jamais la courroie elle-même).
+3. **Démarrer la séance** → la première étape s'applique, avec les mêmes paliers et limites que les commandes manuelles. L'encadré affiche l'étape, le temps restant et les consignes.
+4. Les boutons manuels (vitesse, inclinaison) restent utilisables : ils valent jusqu'à l'étape suivante.
+5. **Pause séance** fige le chrono de la séance, la courroie garde sa vitesse.
+6. Si la **courroie s'arrête** (Pause, Stop, téléphone perdu, clé), la séance se met en pause. Pour continuer : BOOT + Start, puis **Reprendre**. Rien ne remonte tout seul.
+7. À la fin : « Séance terminée », la courroie garde la vitesse de la dernière étape.
+
+**Garde l'écran du téléphone allumé** pendant la séance : le téléphone reste le « contrôleur », et 5 s sans signal mettent le tapis en pause.
+
+### Essai proposé (rails, clé attachée)
+1. Charger une séance courte, par exemple :
+   ```
+   0:30 4 0
+   0:20 6 2
+   0:20 4 0
+   ```
+2. **Démarrer la séance sans Start** → refus « Courroie arrêtée : BOOT + Start d'abord ».
+3. BOOT + Start, puis **Démarrer la séance** → 4 km/h, puis 6 km/h et 2 % à 30 s, puis 4 km/h et 0 %.
+4. Pendant une étape : **Pause** (le bouton du tapis, pas « Pause séance ») → la séance passe « En pause ». BOOT + Start : la courroie repart à 1 km/h **sans** reprendre la séance. **Reprendre** → la consigne de l'étape revient, le chrono reprend où il s'était arrêté.
+5. Laisser finir → « Séance terminée », la courroie reste à 4 km/h. Stop.

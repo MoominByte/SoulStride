@@ -5,6 +5,7 @@
 #include "app.h"
 #include "ble/ftms_client.h"
 #include "treadmill_state.h"
+#include "workout_runner.h"
 
 namespace soulstride {
 
@@ -39,6 +40,14 @@ const char* applyCommand(const Command& c, uint32_t now_ms) {
       return nullptr;  // handled by the web UI session logic
     case CommandKind::Unknown:
       return refuse("Commande inconnue");
+    case CommandKind::WorkoutPause:
+      g_workout.pause(now_ms);
+      log_i("workout paused");
+      return nullptr;
+    case CommandKind::WorkoutStop:
+      g_workout.stop();
+      log_i("workout stopped");
+      return nullptr;
     default:
       break;
   }
@@ -65,6 +74,21 @@ const char* applyCommand(const Command& c, uint32_t now_ms) {
     case CommandKind::Stop:
       g_ftms.stop();
       return nullptr;
+    case CommandKind::WorkoutStart:
+      switch (g_workout.start(now_ms, beltRunning())) {
+        case WorkoutSession::Result::Ok: return nullptr;
+        case WorkoutSession::Result::NotLoaded: return refuse("Aucune séance chargée");
+        case WorkoutSession::Result::BeltStopped:
+          return refuse("Courroie arrêtée : BOOT + Start d'abord");
+        default: return refuse("Séance déjà en cours");
+      }
+    case CommandKind::WorkoutResume:
+      switch (g_workout.resume(now_ms, beltRunning())) {
+        case WorkoutSession::Result::Ok: return nullptr;
+        case WorkoutSession::Result::BeltStopped:
+          return refuse("Courroie arrêtée : BOOT + Start d'abord");
+        default: return refuse("Aucune séance en pause");
+      }
     default:
       return nullptr;
   }

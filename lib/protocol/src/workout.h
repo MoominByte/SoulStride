@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "safety.h"
+
 namespace soulstride {
 
 struct WorkoutStep {
@@ -35,6 +37,7 @@ class WorkoutPlayer {
   State state() const { return state_; }
   size_t stepCount() const { return n_; }
   size_t stepIndex() const { return idx_; }
+  const WorkoutStep& currentStep() const { return steps_[idx_]; }
   // Seconds left in the current step (0 when not running / paused).
   uint32_t remainingInStepS(uint32_t now_ms) const;
 
@@ -48,6 +51,45 @@ class WorkoutPlayer {
   bool announce_ = false;       // step idx_ not reported by tick() yet
   uint32_t step_start_ms_ = 0;  // adjusted on resume to skip the pause
   uint32_t paused_at_ms_ = 0;
+};
+
+// Parses a workout written by the user, one step per line ('\n' or ';'):
+//   "<duration> <speed km/h> <incline %>"   duration = seconds or m:ss
+// e.g. "5:00 6 0; 1:00 10 1.5; 90 6 0". Decimal comma accepted ("6,5").
+// Every value must lie inside `lim` (no silent clamping at this stage):
+// speed in [min, max], incline in [min, max], duration 1 s .. 99:59.
+enum class WorkoutParse : uint8_t { Ok, Empty, TooManySteps, BadLine };
+WorkoutParse parseWorkout(const char* text, const SafetyLimits& lim,
+                          WorkoutStep* out, size_t max_steps, size_t& n,
+                          size_t& bad_line /* 1-based, for BadLine */);
+
+// Runs a workout against the belt. Pure logic: the caller feeds the belt
+// state and applies the targets it returns (through ControlQueue).
+//  - never starts the belt: start() / resume() need it already running;
+//  - the belt stopping (pause, stop, phone lost, safety key) pauses the
+//    workout clock; only an explicit resume() continues it;
+//  - at the end the belt is left at the last step's values.
+class WorkoutSession {
+ public:
+  enum class Result : uint8_t { Ok, NotLoaded, BeltStopped, NotRunning, Busy };
+  enum class Notice : uint8_t { None, StepStarted, PausedBeltStopped, Finished };
+
+  Result load(const WorkoutStep* steps, size_t n);  // Busy while running
+  Result start(uint32_t now_ms, bool belt_running);
+  Result resume(uint32_t now_ms, bool belt_running);
+  void pause(uint32_t now_ms);
+  void stop();
+
+  // Call every loop. Returns true when `apply` holds targets to send now.
+  bool tick(uint32_t now_ms, bool belt_running, WorkoutStep& apply,
+            Notice& notice);
+
+  const WorkoutPlayer& player() const { return player_; }
+  bool active() const;  // running or paused
+
+ private:
+  WorkoutPlayer player_;
+  bool reapply_ = false;  // send the current step again (after resume)
 };
 
 }  // namespace soulstride
