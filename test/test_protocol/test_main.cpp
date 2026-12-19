@@ -3,6 +3,7 @@
 
 #include <cstring>
 
+#include "broadcast.h"
 #include "command.h"
 #include "control.h"
 #include "ftms.h"
@@ -813,6 +814,55 @@ void test_session_belt_stop_pauses_until_explicit_resume() {
   TEST_ASSERT_TRUE(no == WorkoutSession::Notice::Finished);
 }
 
+// ---- broadcast (phase 4) ----------------------------------------------------
+
+void test_broadcast_incline_tenths() {
+  TEST_ASSERT_EQUAL_INT16(25, broadcast::inclineTenths(true, 2.5f));
+  TEST_ASSERT_EQUAL_INT16(0, broadcast::inclineTenths(true, 0.04f));
+  TEST_ASSERT_EQUAL_INT16(100, broadcast::inclineTenths(true, 9.96f));
+  TEST_ASSERT_EQUAL_INT16(-15, broadcast::inclineTenths(true, -1.5f));
+  TEST_ASSERT_EQUAL_INT16(1000, broadcast::inclineTenths(true, 250.0f));
+  TEST_ASSERT_EQUAL_INT16(broadcast::kInclineUnavailable,
+                          broadcast::inclineTenths(false, 3.0f));
+}
+
+void test_broadcast_adv_footpod_and_proxy_fit() {
+  uint8_t buf[broadcast::kMaxAdvLen];
+  const uint16_t one[] = {0x1814};
+  broadcast::AdvFields f;
+  f.uuids16 = one;
+  f.uuid_count = 1;
+  f.appearance = 0x0441;
+  f.name = "SoulStride";
+  f.incline_tenths = 35;
+  const uint8_t want[] = {2, 0x01, 0x06,  3, 0x03, 0x14, 0x18,
+                          3, 0x19, 0x41, 0x04,
+                          11, 0x09, 'S', 'o', 'u', 'l', 'S', 't', 'r', 'i', 'd', 'e',
+                          5, 0xFF, 0xFF, 0xFF, 35, 0};
+  TEST_ASSERT_EQUAL_size_t(sizeof want, broadcast::buildAdvertisement(f, buf));
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(want, buf, sizeof want);
+
+  // With the FTMS proxy (two UUIDs) it still fits, at exactly 31 bytes.
+  const uint16_t two[] = {0x1814, 0x1826};
+  f.uuids16 = two;
+  f.uuid_count = 2;
+  f.incline_tenths = broadcast::kInclineUnavailable;
+  const size_t n = broadcast::buildAdvertisement(f, buf);
+  TEST_ASSERT_EQUAL_size_t(31, n);
+  TEST_ASSERT_EQUAL_UINT8(0xFF, buf[n - 2]);
+  TEST_ASSERT_EQUAL_UINT8(0x7F, buf[n - 1]);
+}
+
+void test_broadcast_adv_too_long_is_refused() {
+  uint8_t buf[broadcast::kMaxAdvLen];
+  const uint16_t two[] = {0x1814, 0x1826};
+  broadcast::AdvFields f;
+  f.uuids16 = two;
+  f.uuid_count = 2;
+  f.name = "SoulStride-X";  // 2 bytes too many with two UUIDs
+  TEST_ASSERT_EQUAL_size_t(0, broadcast::buildAdvertisement(f, buf));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -862,5 +912,8 @@ int main(int, char**) {
   RUN_TEST(test_workout_steps_and_finish);
   RUN_TEST(test_workout_pause_freezes_clock);
   RUN_TEST(test_workout_late_tick_skips_elapsed_steps);
+  RUN_TEST(test_broadcast_incline_tenths);
+  RUN_TEST(test_broadcast_adv_footpod_and_proxy_fit);
+  RUN_TEST(test_broadcast_adv_too_long_is_refused);
   return UNITY_END();
 }
