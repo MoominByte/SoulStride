@@ -34,6 +34,18 @@ void updateLed(uint32_t now) {
   setLed((now / (period / 2)) % 2 == 0);
 }
 
+// One status line every 10 s: the boot logs are often missed because the
+// USB serial port only opens after the board has started.
+void logStatus(uint32_t now) {
+  static uint32_t last = 0;
+  if (now - last < 10000) return;
+  last = now;
+  const TreadmillState s = g_state.snapshot();
+  log_i("status: treadmill=%d watch=%d speed=%.2f km/h dist=%lu m incline=%.1f %%",
+        s.connected, g_rsc.watchConnected(), double(s.data.speed_kmh),
+        static_cast<unsigned long>(s.data.distance_m), double(s.data.incline_pct));
+}
+
 void pollConfirmButton(uint32_t now) {
   static bool last = true;
   const bool level = digitalRead(config::kConfirmButtonPin);  // pull-up
@@ -72,6 +84,7 @@ void loop() {
   g_rsc.loop(now);
   pollConfirmButton(now);
   updateLed(now);
+  logStatus(now);
 
   if (config::kEnableControl && g_safety.linkLost(now)) {
     log_w("Control client silent -> pausing belt");

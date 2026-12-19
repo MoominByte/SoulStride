@@ -119,6 +119,11 @@ void onMachineStatus(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
   if (len >= 1) log_i("Machine status 0x%02X (%u bytes)", data[0], unsigned(len));
 }
 
+void onTrainingStatus(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
+                      bool) {
+  if (len >= 2) log_i("Training status 0x%02X", data[1]);
+}
+
 template <typename T, typename Parse>
 bool readInto(NimBLERemoteService* svc, uint16_t uuid, T& out, Parse parse) {
   NimBLERemoteCharacteristic* c = svc->getCharacteristic(NimBLEUUID(uuid));
@@ -260,6 +265,12 @@ bool FtmsClient::discover() {
   NimBLERemoteCharacteristic* status =
       svc->getCharacteristic(NimBLEUUID(ftms::kMachineStatusUuid));
   if (status && status->canNotify()) status->subscribe(true, onMachineStatus);
+  // The T3S Plus notifies 0x2AD3 on start even when nobody subscribed
+  // ("unknown handle" warning); subscribe so it is handled and logged.
+  NimBLERemoteCharacteristic* training =
+      svc->getCharacteristic(NimBLEUUID(ftms::kTrainingStatusUuid));
+  if (training && training->canNotify())
+    training->subscribe(true, onTrainingStatus);
 
   // Phase 2: if config::kEnableControl, subscribe INDICATE on 0x2AD9 here,
   // before any write, then send Request Control.
