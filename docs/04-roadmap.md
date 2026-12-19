@@ -23,11 +23,13 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [x] `RscServer::loop` branché sur `g_state` + `StrideModel` + `DistanceTracker`
 - [x] LED d'état (rapide = recherche du tapis, lent = tapis sans montre, fixe = les deux)
 - [ ] 👤 Test réel de 20 min : distance montre vs console
+  - 2026-12-19, course de 2 km : la vitesse suit, mais la montre a perdu le lien 70 s (code 520, délai de supervision dépassé) → puissance TX à +9 dBm
+  - 2026-12-19, course de 1 km : vitesse suivie jusqu'au bout, aucune coupure dans les 313 m couverts par le log. La montre impose un intervalle de 1 s avec un délai de supervision de 4 s. **Comparaison des distances à faire**
 
 **Acceptation** :
-- la montre affiche la vitesse du tapis avec moins de 2 s de latence ;
+- la montre affiche la vitesse du tapis avec moins de 2 s de latence ; ✅ (2026-12-19)
 - écart de distance montre/console **< 1 %** sur 3 km ;
-- reconnexion automatique après coupure du tapis ou de l'ESP32, sans ré-appairer la montre.
+- reconnexion automatique après coupure du tapis ou de l'ESP32, sans ré-appairer la montre. ✅ tapis (mise en veille et retour) et montre (reflash sans ré-appairage), 2026-12-19
 
 ## Phase 2 — Contrôle bidirectionnel (seulement dans le scénario A)
 - [ ] `FtmsClient` : indication 0x2AD9, Request Control, file de commandes avec attente de réponse (timeout 3 s)
