@@ -14,7 +14,7 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 
 ## Phase 1 — Pont en lecture seule (MVP)
 - [x] `lib/protocol` : décodage FTMS, encodage RSC, modèle de foulée, sécurité + 16 tests
-- [ ] Première compilation `xiao_esp32c6` : figer les versions de plateforme et de lib dans `platformio.ini`
+- [x] Première compilation `xiao_esp32c6` : figer les versions de plateforme et de lib dans `platformio.ini` (pioarduino 61.04.00, core 4.0.0, NimBLE-Arduino 2.6.0)
 - [ ] `RscServer` : GATT RSC + Device Information, advertising (checklist dans `rsc_server.cpp`)
 - [ ] 👤 Appairage montre avec une vitesse **simulée** (constante de 10 km/h derrière un `#define SOULSTRIDE_FAKE_SPEED`)
 - [ ] `FtmsClient` : scan → connexion → lecture des caractéristiques → notify 0x2ACD → `g_state`

@@ -10,14 +10,14 @@ Firmware pour **Seeed Studio XIAO ESP32-C6** qui se connecte au tapis **Yesoul T
 - Treadmill Data arrive en **deux notifications par seconde** : `0x068D` (distance, inclinaison, etc., sans la vitesse) et `0x2000` (la vitesse seule + 3 octets propriétaires). `StateStore::update` les **fusionne** via `ftms::mergeTreadmillData` (fait en phase 1).
 - `lib/protocol/` : **fait et testé** (18 tests). Contient le décodage FTMS, l'encodage RSC, le modèle de cadence et le garde-fou de sécurité.
 - `src/ble/*.cpp` : **squelettes.** Le plan d'implémentation détaillé est en commentaire en tête de chaque fichier.
-- Le firmware n'a encore jamais été compilé pour la cible. À la première compilation, vérifie les versions de plateforme et de bibliothèques dans `platformio.ini`.
+- Le firmware **compile** pour la cible (2026-12-19). Versions figées dans `platformio.ini` : pioarduino 61.04.00 (core Arduino-ESP32 4.0.0), NimBLE-Arduino 2.6.0.
 
 Feuille de route complète et critères d'acceptation : `docs/04-roadmap.md`.
 
 ## Commandes
 ```bash
 pio test -e native                  # tests unitaires lib/protocol (sans matériel)
-pio run -e xiao_esp32c6             # compiler le firmware
+pio run -e xiao_esp32c6             # compiler le firmware (Windows : PowerShell, pas Git Bash)
 pio run -e xiao_esp32c6 -t upload   # flasher (USB-C)
 pio device monitor                  # logs série 115200
 pip install bleak && python tools/ftms_probe.py scan   # outil de reconnaissance (phase 0)
