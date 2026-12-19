@@ -63,10 +63,17 @@ const StrideModel g_stride(config::kCadenceTable,
                            config::kRunThresholdKmh);
 
 class ServerCallbacks : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer*, NimBLEConnInfo& info) override {
-    log_i("Watch connected: %s (handle %u, interval %u x1.25 ms)",
+  void onConnect(NimBLEServer* server, NimBLEConnInfo& info) override {
+    log_i("Watch connected: %s (handle %u, interval %u x1.25 ms, timeout %u x10 ms)",
           info.getAddress().toString().c_str(), info.getConnHandle(),
-          info.getConnInterval());
+          info.getConnInterval(), info.getConnTimeout());
+    // Ask for a longer supervision timeout (the watch may refuse).
+    server->updateConnParams(info.getConnHandle(), 24, 48, 0,
+                             config::kWatchSupervisionTimeout);
+  }
+  void onConnParamsUpdate(NimBLEConnInfo& info) override {
+    log_i("Watch link params: interval %u x1.25 ms, latency %u, timeout %u x10 ms",
+          info.getConnInterval(), info.getConnLatency(), info.getConnTimeout());
   }
   void onAuthenticationComplete(NimBLEConnInfo& info) override {
     log_i("Watch security: encrypted=%d bonded=%d authenticated=%d",

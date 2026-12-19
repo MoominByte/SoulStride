@@ -26,6 +26,12 @@ constexpr uint32_t kRscNotifyIntervalMs = 1000;   // Garmin expects ~1 Hz
 // Accept bonding ("just works") when the watch pairs. Set false to test
 // pairing without bonding.
 constexpr bool kRscBonding = true;
+// BLE TX power. The default dropped the watch link while running (wrist,
+// body in the way: supervision timeout, reason 520). ESP32-C6 max is +20 dBm.
+constexpr int8_t kBleTxPowerDbm = 9;
+// Supervision timeout requested from the watch, in 10 ms units (600 = 6 s):
+// tolerate a few seconds of radio shadow instead of dropping the link.
+constexpr uint16_t kWatchSupervisionTimeout = 600;
 constexpr float kRunThresholdKmh = 7.0f;          // walking/running flag
 // Treadmill data older than this is ignored (speed reported as 0).
 constexpr uint32_t kStaleDataMs = 3000;

@@ -66,7 +66,7 @@ void setup() {
   log_i("SoulStride %s starting", SOULSTRIDE_FW_VERSION);
 
   NimBLEDevice::init(config::kDeviceName);
-  // TODO(phase1): NimBLEDevice::setPower(...) tuned once range is tested.
+  NimBLEDevice::setPower(config::kBleTxPowerDbm);
 
   g_rsc.begin();   // peripheral: advertise foot pod for the watch
 #ifndef SOULSTRIDE_FAKE_SPEED
