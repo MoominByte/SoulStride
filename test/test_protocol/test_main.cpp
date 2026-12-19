@@ -1,0 +1,305 @@
+// Run with: pio test -e native
+#include <unity.h>
+
+#include <cstring>
+
+#include "ftms.h"
+#include "rsc.h"
+#include "safety.h"
+#include "stride_model.h"
+
+using namespace soulstride;
+
+void setUp() {}
+void tearDown() {}
+
+// ---- FTMS Treadmill Data ------------------------------------------------------
+
+void test_speed_only() {
+  // flags=0x0000 (speed present), speed=10.50 km/h -> 1050 = 0x041A
+  const uint8_t p[] = {0x00, 0x00, 0x1A, 0x04};
+  ftms::TreadmillData d;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(p, sizeof p, d));
+  TEST_ASSERT_TRUE(d.has_speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.50f, d.speed_kmh);
+  TEST_ASSERT_FALSE(d.has_distance);
+}
+
+void test_more_data_bit_means_no_speed() {
+  // flags=0x0001 (More Data -> no speed), distance flag off
+  const uint8_t p[] = {0x01, 0x00};
+  ftms::TreadmillData d;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(p, sizeof p, d));
+  TEST_ASSERT_FALSE(d.has_speed);
+}
+
+void test_speed_distance_incline_elapsed() {
+  // flags: distance(bit2) | inclination(bit3) | elapsed(bit10) = 0x040C
+  // speed 8.00 -> 800 = 0x0320
+  // distance 1234 m -> 0x0004D2 (uint24)
+  // incline 5.5% -> 55 = 0x0037 ; ramp 3.1 deg -> 31 = 0x001F
+  // elapsed 600 s -> 0x0258
+  const uint8_t p[] = {0x0C, 0x04, 0x20, 0x03, 0xD2, 0x04, 0x00,
+                       0x37, 0x00, 0x1F, 0x00, 0x58, 0x02};
+  ftms::TreadmillData d;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(p, sizeof p, d));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.0f, d.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(1234, d.distance_m);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.5f, d.incline_pct);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.1f, d.ramp_angle_deg);
+  TEST_ASSERT_EQUAL_UINT16(600, d.elapsed_s);
+}
+
+void test_negative_incline() {
+  // flags: inclination only; speed 3.00; incline -2.0% -> -20 = 0xFFEC
+  const uint8_t p[] = {0x08, 0x00, 0x2C, 0x01, 0xEC, 0xFF, 0x00, 0x00};
+  ftms::TreadmillData d;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(p, sizeof p, d));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, -2.0f, d.incline_pct);
+}
+
+void test_truncated_packet() {
+  // announces distance but buffer stops early
+  const uint8_t p[] = {0x04, 0x00, 0x20, 0x03, 0xD2};
+  ftms::TreadmillData d;
+  TEST_ASSERT_FALSE(ftms::parseTreadmillData(p, sizeof p, d));
+  TEST_ASSERT_TRUE(d.has_speed);
+  TEST_ASSERT_FALSE(d.has_distance);
+}
+
+void test_pace_uint8_vs_uint16() {
+  // flags: inst pace (bit5) = 0x0020 ; speed 6.00 ; pace 0x64 (10.0 km/min)
+  const uint8_t p8[] = {0x20, 0x00, 0x58, 0x02, 0x64};
+  ftms::TreadmillData d;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(p8, sizeof p8, d));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, d.pace_km_per_min);
+  const uint8_t p16[] = {0x20, 0x00, 0x58, 0x02, 0x64, 0x00};
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(p16, sizeof p16, d, true));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, d.pace_km_per_min);
+}
+
+void test_ranges_and_features() {
+  // speed range 1.00..14.00 step 0.10
+  const uint8_t sr[] = {0x64, 0x00, 0x78, 0x05, 0x0A, 0x00};
+  ftms::SpeedRange s;
+  TEST_ASSERT_TRUE(ftms::parseSpeedRange(sr, sizeof sr, s));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, s.min_kmh);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 14.0f, s.max_kmh);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.1f, s.step_kmh);
+  // incline range 0..10.0 step 1.0
+  const uint8_t ir[] = {0x00, 0x00, 0x64, 0x00, 0x0A, 0x00};
+  ftms::InclineRange i;
+  TEST_ASSERT_TRUE(ftms::parseInclineRange(ir, sizeof ir, i));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, i.max_pct);
+  // features: machine 0x0000140C, target 0x00000003
+  const uint8_t fe[] = {0x0C, 0x14, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00};
+  ftms::Features f;
+  TEST_ASSERT_TRUE(ftms::parseFeatures(fe, sizeof fe, f));
+  TEST_ASSERT_TRUE(f.target & ftms::kTargetSpeed);
+  TEST_ASSERT_TRUE(f.target & ftms::kTargetInclination);
+  TEST_ASSERT_TRUE(f.machine & ftms::kFeatInclination);
+}
+
+// ---- FTMS Control Point -------------------------------------------------------
+
+void test_control_point_encoding() {
+  uint8_t b[3];
+  TEST_ASSERT_EQUAL(1, ftms::encodeRequestControl(b));
+  TEST_ASSERT_EQUAL_HEX8(0x00, b[0]);
+
+  TEST_ASSERT_EQUAL(3, ftms::encodeSetTargetSpeed(b, 8.5f));  // 850 = 0x0352
+  TEST_ASSERT_EQUAL_HEX8(0x02, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x52, b[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x03, b[2]);
+
+  TEST_ASSERT_EQUAL(3, ftms::encodeSetTargetInclination(b, -1.5f));  // -15
+  TEST_ASSERT_EQUAL_HEX8(0x03, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xF1, b[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, b[2]);
+
+  TEST_ASSERT_EQUAL(1, ftms::encodeStartOrResume(b));
+  TEST_ASSERT_EQUAL_HEX8(0x07, b[0]);
+
+  TEST_ASSERT_EQUAL(2, ftms::encodeStopOrPause(b, ftms::StopKind::Pause));
+  TEST_ASSERT_EQUAL_HEX8(0x08, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x02, b[1]);
+}
+
+void test_control_response() {
+  const uint8_t ok[] = {0x80, 0x02, 0x01};
+  ftms::ControlResponse r;
+  TEST_ASSERT_TRUE(ftms::parseControlResponse(ok, sizeof ok, r));
+  TEST_ASSERT_TRUE(r.request == ftms::OpCode::SetTargetSpeed);
+  TEST_ASSERT_TRUE(r.result == ftms::ResultCode::Success);
+  const uint8_t bad[] = {0x81, 0x02, 0x01};
+  TEST_ASSERT_FALSE(ftms::parseControlResponse(bad, sizeof bad, r));
+}
+
+// ---- RSC ----------------------------------------------------------------------
+
+void test_rsc_speed_conversion() {
+  // 10.8 km/h = 3.0 m/s -> 768
+  TEST_ASSERT_EQUAL_UINT16(768, rsc::speedKmhToRsc(10.8f));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 10.8f, rsc::rscToSpeedKmh(768));
+  TEST_ASSERT_EQUAL_UINT16(0, rsc::speedKmhToRsc(-1.0f));
+}
+
+void test_rsc_measurement_full() {
+  rsc::Measurement m;
+  m.speed_kmh = 10.8f;  // 768 = 0x0300
+  m.cadence_spm = 170;
+  m.running = true;
+  m.stride_m = 1.06f;      // 106 = 0x006A
+  m.distance_m = 1234.5f;  // 12345 = 0x00003039
+  uint8_t b[rsc::kMaxMeasurementLen];
+  const size_t n = rsc::encodeMeasurement(m, b);
+  TEST_ASSERT_EQUAL(10, n);
+  const uint8_t exp[] = {0x07, 0x00, 0x03, 170, 0x6A, 0x00,
+                         0x39, 0x30, 0x00, 0x00};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(exp, b, 10);
+}
+
+void test_rsc_measurement_minimal() {
+  rsc::Measurement m;
+  m.speed_kmh = 0;
+  m.include_stride = false;
+  m.include_distance = false;
+  uint8_t b[rsc::kMaxMeasurementLen];
+  TEST_ASSERT_EQUAL(4, rsc::encodeMeasurement(m, b));
+  TEST_ASSERT_EQUAL_HEX8(0x00, b[0]);
+}
+
+// ---- Stride model / distance -------------------------------------------------
+
+static const CadencePoint kTable[] = {
+    {3.0f, 100}, {6.0f, 120}, {7.0f, 150}, {10.0f, 165}, {14.0f, 180}};
+
+void test_cadence_interpolation() {
+  StrideModel m(kTable, 5, 7.0f);
+  TEST_ASSERT_EQUAL_UINT8(0, m.cadence(0.0f));
+  TEST_ASSERT_EQUAL_UINT8(100, m.cadence(1.0f));    // below table
+  TEST_ASSERT_EQUAL_UINT8(110, m.cadence(4.5f));
+  TEST_ASSERT_EQUAL_UINT8(165, m.cadence(10.0f));
+  TEST_ASSERT_EQUAL_UINT8(180, m.cadence(20.0f));   // above table
+  TEST_ASSERT_TRUE(m.running(8.0f));
+  TEST_ASSERT_FALSE(m.running(5.0f));
+  // 10 km/h = 166.67 m/min / 165 spm = 1.0101 m
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0101f, m.stride(10.0f));
+}
+
+void test_distance_tracker() {
+  DistanceTracker t;
+  t.updateFromSpeed(3.6f, 10.0f);  // 1 m/s, dt clamped to 5 s -> 5 m
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, t.meters());
+  t.reset();
+  t.updateFromTreadmill(100);  // anchor
+  t.updateFromTreadmill(150);  // +50
+  t.updateFromTreadmill(10);   // counter reset -> re-anchor, no change
+  t.updateFromTreadmill(30);   // +20
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 70.0f, t.meters());
+}
+
+// ---- Safety -------------------------------------------------------------------
+
+static const SafetyLimits kLim = {1.0f, 14.0f, 2.0f, 0.0f, 10.0f, 2.0f, 5000};
+
+void test_safety_clamps() {
+  SafetyGovernor g(kLim);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 7.0f, g.clampSpeed(12.0f, 5.0f));  // step
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 14.0f, g.clampSpeed(30.0f, 13.5f)); // cap
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, g.clampSpeed(0.0f, 2.0f));    // min
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, g.clampIncline(15.0f, 9.0f));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, g.clampIncline(-3.0f, 1.0f));
+}
+
+void test_safety_start_and_link() {
+  SafetyGovernor g(kLim);
+  TEST_ASSERT_FALSE(g.startAllowed(1000));
+  g.noteLocalConfirm(1000);
+  TEST_ASSERT_TRUE(g.startAllowed(20000));
+  TEST_ASSERT_FALSE(g.startAllowed(40000));
+  TEST_ASSERT_FALSE(g.linkLost(0));
+  g.heartbeat(1000);
+  TEST_ASSERT_FALSE(g.linkLost(5000));
+  TEST_ASSERT_TRUE(g.linkLost(6500));
+}
+
+// Real frames captured from the Yesoul T3S Plus during Phase 0
+// (docs/recon/treadmill-data-log.jsonl). Each record is split in two notifications.
+void test_yesoul_t3s_plus_frames() {
+  ftms::TreadmillData d;
+  // Frame 1: More Data set, distance + incline + energy + MET + elapsed.
+  const uint8_t a[] = {0x8d, 0x06, 0x8e, 0x00, 0x00, 0x32, 0x00, 0x32, 0x00,
+                       0x0a, 0x00, 0xff, 0xff, 0xff, 0x00, 0xcd, 0x00};
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(a, sizeof a, d));
+  TEST_ASSERT_FALSE(d.has_speed);
+  TEST_ASSERT_EQUAL_UINT32(142, d.distance_m);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, d.incline_pct);
+  TEST_ASSERT_EQUAL_UINT16(10, d.energy_total_kcal);
+  TEST_ASSERT_EQUAL_UINT16(205, d.elapsed_s);
+  // Frame 2: speed only, reserved bit 13 + 3 vendor bytes that must be ignored.
+  const uint8_t b[] = {0x00, 0x20, 0xf4, 0x01, 0x06, 0x00, 0x00};
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(b, sizeof b, d));
+  TEST_ASSERT_TRUE(d.has_speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, d.speed_kmh);
+  TEST_ASSERT_FALSE(d.has_distance);
+}
+
+// The two halves of a T3S Plus record must merge, in either order, without
+// one erasing the other; a later partial only updates the fields it carries.
+void test_merge_split_record() {
+  const uint8_t a[] = {0x8d, 0x06, 0x8e, 0x00, 0x00, 0x32, 0x00, 0x32, 0x00,
+                       0x0a, 0x00, 0xff, 0xff, 0xff, 0x00, 0xcd, 0x00};
+  const uint8_t b[] = {0x00, 0x20, 0xf4, 0x01, 0x06, 0x00, 0x00};
+  ftms::TreadmillData pa, pb;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(a, sizeof a, pa));
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(b, sizeof b, pb));
+
+  ftms::TreadmillData acc;
+  ftms::mergeTreadmillData(acc, pa);
+  ftms::mergeTreadmillData(acc, pb);
+  TEST_ASSERT_TRUE(acc.has_speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, acc.speed_kmh);
+  TEST_ASSERT_TRUE(acc.has_distance);
+  TEST_ASSERT_EQUAL_UINT32(142, acc.distance_m);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, acc.incline_pct);
+  TEST_ASSERT_EQUAL_UINT16(205, acc.elapsed_s);
+  TEST_ASSERT_EQUAL_HEX16(0x2000, acc.flags);
+
+  ftms::TreadmillData rev;  // opposite order gives the same record
+  ftms::mergeTreadmillData(rev, pb);
+  ftms::mergeTreadmillData(rev, pa);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, rev.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(142, rev.distance_m);
+
+  // Next second: speed 6.00 km/h arrives alone, distance stays at 142 m.
+  const uint8_t c[] = {0x00, 0x20, 0x58, 0x02, 0x06, 0x00, 0x00};
+  ftms::TreadmillData pc;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(c, sizeof c, pc));
+  ftms::mergeTreadmillData(acc, pc);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, acc.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(142, acc.distance_m);
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_speed_only);
+  RUN_TEST(test_more_data_bit_means_no_speed);
+  RUN_TEST(test_speed_distance_incline_elapsed);
+  RUN_TEST(test_negative_incline);
+  RUN_TEST(test_truncated_packet);
+  RUN_TEST(test_pace_uint8_vs_uint16);
+  RUN_TEST(test_ranges_and_features);
+  RUN_TEST(test_control_point_encoding);
+  RUN_TEST(test_control_response);
+  RUN_TEST(test_rsc_speed_conversion);
+  RUN_TEST(test_rsc_measurement_full);
+  RUN_TEST(test_rsc_measurement_minimal);
+  RUN_TEST(test_cadence_interpolation);
+  RUN_TEST(test_distance_tracker);
+  RUN_TEST(test_safety_clamps);
+  RUN_TEST(test_safety_start_and_link);
+  RUN_TEST(test_yesoul_t3s_plus_frames);
+  RUN_TEST(test_merge_split_record);
+  return UNITY_END();
+}

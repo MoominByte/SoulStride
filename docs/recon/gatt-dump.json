@@ -1,0 +1,275 @@
+{
+  "address": "C8:85:41:17:DE:86",
+  "date": "2026-12-19T07:52:26.717813",
+  "services": [
+    {
+      "uuid": "00001801-0000-1000-8000-00805f9b34fb",
+      "description": "Generic Attribute Profile",
+      "characteristics": [
+        {
+          "uuid": "00002a05-0000-1000-8000-00805f9b34fb",
+          "description": "Service Changed",
+          "properties": [
+            "indicate"
+          ]
+        }
+      ]
+    },
+    {
+      "uuid": "00001800-0000-1000-8000-00805f9b34fb",
+      "description": "Generic Access Profile",
+      "characteristics": [
+        {
+          "uuid": "00002a00-0000-1000-8000-00805f9b34fb",
+          "description": "Device Name",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "59 53 5f 54 33 53 50 4c 55 53 5f 31 33 34 33 39",
+          "value_text": "YS_T3SPLUS_13439"
+        },
+        {
+          "uuid": "00002a01-0000-1000-8000-00805f9b34fb",
+          "description": "Appearance",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "00 00",
+          "value_text": "\u0000\u0000"
+        },
+        {
+          "uuid": "00002aa6-0000-1000-8000-00805f9b34fb",
+          "description": "Central Address Resolution",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "00",
+          "value_text": "\u0000"
+        }
+      ]
+    },
+    {
+      "uuid": "00001826-0000-1000-8000-00805f9b34fb",
+      "description": "Fitness Machine",
+      "characteristics": [
+        {
+          "uuid": "00002acc-0000-1000-8000-00805f9b34fb",
+          "description": "Fitness Machine Feature",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "4c 12 00 00 03 00 00 00",
+          "decoded": {
+            "machine": "0x0000124c",
+            "target": "0x00000003",
+            "target_speed": true,
+            "target_incline": true
+          }
+        },
+        {
+          "uuid": "00002acd-0000-1000-8000-00805f9b34fb",
+          "description": "Treadmill Data",
+          "properties": [
+            "notify"
+          ]
+        },
+        {
+          "uuid": "00002ad3-0000-1000-8000-00805f9b34fb",
+          "description": "Training Status",
+          "properties": [
+            "notify",
+            "read"
+          ],
+          "value_hex": "01 01",
+          "value_text": "\u0001\u0001"
+        },
+        {
+          "uuid": "00002ad4-0000-1000-8000-00805f9b34fb",
+          "description": "Supported Speed Range",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "64 00 78 05 0a 00",
+          "decoded": {
+            "min_kmh": 1.0,
+            "max_kmh": 14.0,
+            "step_kmh": 0.1
+          }
+        },
+        {
+          "uuid": "00002ad5-0000-1000-8000-00805f9b34fb",
+          "description": "Supported Inclination Range",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "00 00 64 00 0a 00",
+          "decoded": {
+            "min_pct": 0.0,
+            "max_pct": 10.0,
+            "step_pct": 1.0
+          }
+        },
+        {
+          "uuid": "00002ad9-0000-1000-8000-00805f9b34fb",
+          "description": "Fitness Machine Control Point",
+          "properties": [
+            "indicate",
+            "write"
+          ]
+        },
+        {
+          "uuid": "00002ada-0000-1000-8000-00805f9b34fb",
+          "description": "Fitness Machine Status",
+          "properties": [
+            "notify"
+          ]
+        },
+        {
+          "uuid": "d18d2c10-c44c-11e8-a355-529269fb1459",
+          "description": "Unknown",
+          "properties": [
+            "write"
+          ]
+        }
+      ]
+    },
+    {
+      "uuid": "0000180a-0000-1000-8000-00805f9b34fb",
+      "description": "Device Information",
+      "characteristics": [
+        {
+          "uuid": "00002a23-0000-1000-8000-00805f9b34fb",
+          "description": "System ID",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "c8 85 41 17 de 86",
+          "value_text": "ȅA\u0017ކ"
+        },
+        {
+          "uuid": "00002a24-0000-1000-8000-00805f9b34fb",
+          "description": "Model Number String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "54 33 53 50 4c 55 53",
+          "value_text": "T3SPLUS"
+        },
+        {
+          "uuid": "00002a25-0000-1000-8000-00805f9b34fb",
+          "description": "Serial Number String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "54 54 33 53 50 4c 55 53 41 4b 30 31 46 39 31 33 34 33 39",
+          "value_text": "TT3SPLUSAK01F913439"
+        },
+        {
+          "uuid": "00002a26-0000-1000-8000-00805f9b34fb",
+          "description": "Firmware Revision String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "31 33 32 00",
+          "value_text": "132\u0000"
+        },
+        {
+          "uuid": "00002a27-0000-1000-8000-00805f9b34fb",
+          "description": "Hardware Revision String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "53 44 43 5f 54 33 50 4c 55 53 5f 4d 41 49 4e 5f 56 33 2e 30 30",
+          "value_text": "SDC_T3PLUS_MAIN_V3.00"
+        },
+        {
+          "uuid": "00002a28-0000-1000-8000-00805f9b34fb",
+          "description": "Software Revision String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "56 31 2e 33 2e 32 5f 32 35 30 37 30 31 00",
+          "value_text": "V1.3.2_250701\u0000"
+        },
+        {
+          "uuid": "00002a29-0000-1000-8000-00805f9b34fb",
+          "description": "Manufacturer Name String",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "59 45 53 4f 55 4c 00",
+          "value_text": "YESOUL\u0000"
+        }
+      ]
+    },
+    {
+      "uuid": "0000fff0-0000-1000-8000-00805f9b34fb",
+      "description": "Vendor specific",
+      "characteristics": [
+        {
+          "uuid": "0000fff2-0000-1000-8000-00805f9b34fb",
+          "description": "Vendor specific",
+          "properties": [
+            "notify",
+            "read",
+            "write"
+          ],
+          "value_hex": "11 22 33 44 55 66",
+          "value_text": "\u0011\"3DUf"
+        },
+        {
+          "uuid": "0000fff6-0000-1000-8000-00805f9b34fb",
+          "description": "Vendor specific",
+          "properties": [
+            "notify",
+            "read",
+            "write"
+          ],
+          "value_hex": "11 22 33 44 55 66",
+          "value_text": "\u0011\"3DUf"
+        },
+        {
+          "uuid": "0000fff8-0000-1000-8000-00805f9b34fb",
+          "description": "Vendor specific",
+          "properties": [
+            "notify",
+            "read",
+            "write"
+          ],
+          "value_hex": "11 22 33 44 55 66",
+          "value_text": "\u0011\"3DUf"
+        },
+        {
+          "uuid": "0000fff9-0000-1000-8000-00805f9b34fb",
+          "description": "Vendor specific",
+          "properties": [
+            "notify",
+            "read",
+            "write"
+          ],
+          "value_hex": "68 61 73 20 57 69 46 69 00",
+          "value_text": "has WiFi\u0000"
+        }
+      ]
+    },
+    {
+      "uuid": "0000ff00-0000-1000-8000-00805f9b34fb",
+      "description": "Vendor specific",
+      "characteristics": [
+        {
+          "uuid": "0000ff01-0000-1000-8000-00805f9b34fb",
+          "description": "Vendor specific",
+          "properties": [
+            "read"
+          ],
+          "value_hex": "1c 14 00 00",
+          "value_text": "\u001c\u0014\u0000\u0000"
+        }
+      ]
+    }
+  ],
+  "verdict": {
+    "ftms": true,
+    "control_point": true
+  }
+}
