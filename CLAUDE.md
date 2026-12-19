@@ -7,8 +7,8 @@ Firmware pour **Seeed Studio XIAO ESP32-C6** qui se connecte au tapis **Yesoul T
 
 ## État actuel
 - **Phase 0, reconnaissance : FAITE (2026-12-19), scénario A.** Le tapis expose FTMS 0x1826 et le Control Point 0x2AD9 accepte Request Control, Start, Speed, Incline, Pause et Stop. Détails dans `docs/recon/treadmill-profile.md`.
-- Treadmill Data arrive en **deux notifications par seconde** : `0x068D` (distance, inclinaison, etc., sans la vitesse) et `0x2000` (la vitesse seule + 3 octets propriétaires). `StateStore::update` doit **fusionner** ces notifications : c'est la première chose à corriger en phase 1.
-- `lib/protocol/` : **fait et testé** (16 tests). Contient le décodage FTMS, l'encodage RSC, le modèle de cadence et le garde-fou de sécurité.
+- Treadmill Data arrive en **deux notifications par seconde** : `0x068D` (distance, inclinaison, etc., sans la vitesse) et `0x2000` (la vitesse seule + 3 octets propriétaires). `StateStore::update` les **fusionne** via `ftms::mergeTreadmillData` (fait en phase 1).
+- `lib/protocol/` : **fait et testé** (18 tests). Contient le décodage FTMS, l'encodage RSC, le modèle de cadence et le garde-fou de sécurité.
 - `src/ble/*.cpp` : **squelettes.** Le plan d'implémentation détaillé est en commentaire en tête de chaque fichier.
 - Le firmware n'a encore jamais été compilé pour la cible. À la première compilation, vérifie les versions de plateforme et de bibliothèques dans `platformio.ini`.
 

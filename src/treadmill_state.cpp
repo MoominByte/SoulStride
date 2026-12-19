@@ -6,7 +6,7 @@ StateStore g_state;
 
 void StateStore::update(const ftms::TreadmillData& d, uint32_t now_ms) {
   portENTER_CRITICAL(&mux_);
-  s_.data = d;
+  ftms::mergeTreadmillData(s_.data, d);  // T3S Plus splits each record
   s_.last_update_ms = now_ms;
   portEXIT_CRITICAL(&mux_);
 }
@@ -14,7 +14,10 @@ void StateStore::update(const ftms::TreadmillData& d, uint32_t now_ms) {
 void StateStore::setConnected(bool c) {
   portENTER_CRITICAL(&mux_);
   s_.connected = c;
-  if (!c) s_.control_granted = false;
+  if (!c) {
+    s_.control_granted = false;
+    s_.data = ftms::TreadmillData{};  // never report a stale speed
+  }
   portEXIT_CRITICAL(&mux_);
 }
 

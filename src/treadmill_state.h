@@ -12,7 +12,7 @@ namespace soulstride {
 struct TreadmillState {
   bool connected = false;
   uint32_t last_update_ms = 0;
-  ftms::TreadmillData data;          // last decoded notification
+  ftms::TreadmillData data;          // merged record (see mergeTreadmillData)
   ftms::Features features;
   ftms::SpeedRange speed_range;
   ftms::InclineRange incline_range;
@@ -22,6 +22,7 @@ struct TreadmillState {
 
 class StateStore {
  public:
+  // Merges a (possibly partial) notification into the current record.
   void update(const ftms::TreadmillData& d, uint32_t now_ms);
   void setConnected(bool c);
   void setCapabilities(const ftms::Features& f, const ftms::SpeedRange& s,

@@ -245,6 +245,42 @@ void test_yesoul_t3s_plus_frames() {
   TEST_ASSERT_FALSE(d.has_distance);
 }
 
+// The two halves of a T3S Plus record must merge, in either order, without
+// one erasing the other; a later partial only updates the fields it carries.
+void test_merge_split_record() {
+  const uint8_t a[] = {0x8d, 0x06, 0x8e, 0x00, 0x00, 0x32, 0x00, 0x32, 0x00,
+                       0x0a, 0x00, 0xff, 0xff, 0xff, 0x00, 0xcd, 0x00};
+  const uint8_t b[] = {0x00, 0x20, 0xf4, 0x01, 0x06, 0x00, 0x00};
+  ftms::TreadmillData pa, pb;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(a, sizeof a, pa));
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(b, sizeof b, pb));
+
+  ftms::TreadmillData acc;
+  ftms::mergeTreadmillData(acc, pa);
+  ftms::mergeTreadmillData(acc, pb);
+  TEST_ASSERT_TRUE(acc.has_speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, acc.speed_kmh);
+  TEST_ASSERT_TRUE(acc.has_distance);
+  TEST_ASSERT_EQUAL_UINT32(142, acc.distance_m);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, acc.incline_pct);
+  TEST_ASSERT_EQUAL_UINT16(205, acc.elapsed_s);
+  TEST_ASSERT_EQUAL_HEX16(0x2000, acc.flags);
+
+  ftms::TreadmillData rev;  // opposite order gives the same record
+  ftms::mergeTreadmillData(rev, pb);
+  ftms::mergeTreadmillData(rev, pa);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, rev.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(142, rev.distance_m);
+
+  // Next second: speed 6.00 km/h arrives alone, distance stays at 142 m.
+  const uint8_t c[] = {0x00, 0x20, 0x58, 0x02, 0x06, 0x00, 0x00};
+  ftms::TreadmillData pc;
+  TEST_ASSERT_TRUE(ftms::parseTreadmillData(c, sizeof c, pc));
+  ftms::mergeTreadmillData(acc, pc);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, acc.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(142, acc.distance_m);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -264,5 +300,6 @@ int main(int, char**) {
   RUN_TEST(test_safety_clamps);
   RUN_TEST(test_safety_start_and_link);
   RUN_TEST(test_yesoul_t3s_plus_frames);
+  RUN_TEST(test_merge_split_record);
   return UNITY_END();
 }

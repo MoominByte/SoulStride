@@ -4,13 +4,13 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 
 ## Phase 0 — Reconnaissance (go/no-go)
 - [x] Script `tools/ftms_probe.py` (scan / dump / watch / control)
-- [ ] 👤 `scan` + `dump` → `docs/recon/gatt-dump.json`
-- [ ] 👤 `watch` 60 s avec changements de vitesse et d'inclinaison → `docs/recon/treadmill-data-log.jsonl`
-- [ ] 👤 (si 0x2AD9 présent) `control` → noter les résultats
-- [ ] Remplir `docs/recon/treadmill-profile.md` et reporter dans `src/config.h`
-- [ ] Ajouter dans `test/test_protocol` un test qui décode une **vraie trame** capturée
+- [x] 👤 `scan` + `dump` → `docs/recon/gatt-dump.json`
+- [x] 👤 `watch` 60 s avec changements de vitesse et d'inclinaison → `docs/recon/treadmill-data-log.jsonl`
+- [x] 👤 (si 0x2AD9 présent) `control` → noter les résultats
+- [x] Remplir `docs//recon/treadmill-profile.md` et reporter dans `src/config.h`
+- [x] Ajouter dans `test//test_protocol` un test qui décode une **vraie trame** capturée
 
-**Acceptation** : scénario A, B ou C identifié et documenté.
+**Acceptation** : scénario A, B ou C identifié et documenté. → **Scénario A** (2026-12-19).
 
 ## Phase 1 — Pont en lecture seule (MVP)
 - [x] `lib/protocol` : décodage FTMS, encodage RSC, modèle de foulée, sécurité + 16 tests
@@ -18,7 +18,7 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [ ] `RscServer` : GATT RSC + Device Information, advertising (checklist dans `rsc_server.cpp`)
 - [ ] 👤 Appairage montre avec une vitesse **simulée** (constante de 10 km/h derrière un `#define SOULSTRIDE_FAKE_SPEED`)
 - [ ] `FtmsClient` : scan → connexion → lecture des caractéristiques → notify 0x2ACD → `g_state`
-- [ ] Fusion des notifications partielles (bit More Data)
+- [x] Fusion des notifications partielles (bit More Data) : `ftms::mergeTreadmillData`, utilisée par `StateStore::update`
 - [ ] Reconnexion avec backoff + watchdog 5 s
 - [ ] `RscServer::loop` branché sur `g_state` + `StrideModel` + `DistanceTracker`
 - [ ] LED d'état

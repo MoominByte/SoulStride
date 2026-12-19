@@ -124,6 +124,67 @@ bool parseTreadmillData(const uint8_t* data, size_t len, TreadmillData& out,
   return r.ok();
 }
 
+void mergeTreadmillData(TreadmillData& acc, const TreadmillData& part) {
+  acc.flags = part.flags;
+  if (part.has_speed) {
+    acc.has_speed = true;
+    acc.speed_kmh = part.speed_kmh;
+  }
+  if (part.has_avg_speed) {
+    acc.has_avg_speed = true;
+    acc.avg_speed_kmh = part.avg_speed_kmh;
+  }
+  if (part.has_distance) {
+    acc.has_distance = true;
+    acc.distance_m = part.distance_m;
+  }
+  if (part.has_incline) {
+    acc.has_incline = true;
+    acc.incline_pct = part.incline_pct;
+    acc.ramp_angle_deg = part.ramp_angle_deg;
+  }
+  if (part.has_elevation) {
+    acc.has_elevation = true;
+    acc.elev_gain_pos_m = part.elev_gain_pos_m;
+    acc.elev_gain_neg_m = part.elev_gain_neg_m;
+  }
+  if (part.has_pace) {
+    acc.has_pace = true;
+    acc.pace_km_per_min = part.pace_km_per_min;
+  }
+  if (part.has_avg_pace) {
+    acc.has_avg_pace = true;
+    acc.avg_pace_km_per_min = part.avg_pace_km_per_min;
+  }
+  if (part.has_energy) {
+    acc.has_energy = true;
+    acc.energy_total_kcal = part.energy_total_kcal;
+    acc.energy_per_hour_kcal = part.energy_per_hour_kcal;
+    acc.energy_per_min_kcal = part.energy_per_min_kcal;
+  }
+  if (part.has_heart_rate) {
+    acc.has_heart_rate = true;
+    acc.heart_rate_bpm = part.heart_rate_bpm;
+  }
+  if (part.has_met) {
+    acc.has_met = true;
+    acc.met = part.met;
+  }
+  if (part.has_elapsed) {
+    acc.has_elapsed = true;
+    acc.elapsed_s = part.elapsed_s;
+  }
+  if (part.has_remaining) {
+    acc.has_remaining = true;
+    acc.remaining_s = part.remaining_s;
+  }
+  if (part.has_force_power) {
+    acc.has_force_power = true;
+    acc.force_n = part.force_n;
+    acc.power_w = part.power_w;
+  }
+}
+
 bool parseFeatures(const uint8_t* data, size_t len, Features& out) {
   Reader r(data, len);
   out.machine = r.u32();

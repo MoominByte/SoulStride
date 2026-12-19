@@ -69,6 +69,13 @@ struct TreadmillData {
 bool parseTreadmillData(const uint8_t* data, size_t len, TreadmillData& out,
                         bool pace_is_uint16 = false);
 
+// Folds a (possibly partial) notification into an accumulated record: every
+// field group `part` carries overwrites the one in `acc`, every group it lacks
+// is kept. Needed because some treadmills (Yesoul T3S Plus) split one record
+// over two notifications, e.g. 0x068D (no speed) + 0x2000 (speed only).
+// `acc.flags` keeps the flags of the last notification merged.
+void mergeTreadmillData(TreadmillData& acc, const TreadmillData& part);
+
 // ---- Feature (0x2ACC) & ranges ----------------------------------------------
 struct Features {
   uint32_t machine = 0;  // Fitness Machine Features
