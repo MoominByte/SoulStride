@@ -372,7 +372,7 @@ void test_control_no_speed_while_belt_stopped() {
   grant(q, b, 0);
   q.setSpeedTarget(8.0f);
   TEST_ASSERT_EQUAL(0, q.nextWrite(5000, MachineView{}, b));  // stopped
-  TEST_ASSERT_TRUE(q.hasSpeedTarget());                       // kept
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());                      // dropped
 }
 
 void test_control_start_needs_local_confirm() {
@@ -539,10 +539,17 @@ void test_control_belt_stop_drops_targets() {
   TEST_ASSERT_TRUE(q.hasSpeedTarget());       // 12 not reached yet
   q.nextWrite(2000, MachineView{}, b);        // belt stopped at the console
   TEST_ASSERT_FALSE(q.hasSpeedTarget());
-  // Targets set while stopped (before a Start) are kept.
-  q.setSpeedTarget(7.0f);
+  // A target asked while paused must not be applied after a later Start
+  // (seen on the T3S Plus: pause, "speed 8", BOOT + start -> ramped to 8).
+  g.noteLocalConfirm(3000);
+  q.setSpeedTarget(8.0f);
   q.nextWrite(3000, MachineView{}, b);
-  TEST_ASSERT_TRUE(q.hasSpeedTarget());
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());
+  TEST_ASSERT_TRUE(q.requestStart(3100));
+  TEST_ASSERT_EQUAL(1, q.nextWrite(3100, MachineView{}, b));  // Start
+  TEST_ASSERT_EQUAL_HEX8(0x07, b[0]);
+  ack(q, ftms::OpCode::StartOrResume, 3200);
+  TEST_ASSERT_EQUAL(0, q.nextWrite(5000, running(1.0f), b));  // no ramp
 }
 
 // ---- Workout player (phase 2) -----------------------------------------------------

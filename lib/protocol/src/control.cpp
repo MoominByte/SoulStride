@@ -104,9 +104,10 @@ size_t ControlQueue::send(ControlOp op, float value, uint32_t now_ms,
 
 size_t ControlQueue::nextWrite(uint32_t now_ms, const MachineView& m,
                                uint8_t* buf) {
-  // Belt stopped since last call (console, safety key, pause): forget the
-  // targets so a later Start doesn't silently resume them.
-  if (belt_was_running_ && !m.belt_running) {
+  // Belt not running (never started, console stop, safety key, pause): hold
+  // no targets, so a later Start never ramps to a value asked while stopped.
+  // Producers must wait for the belt to move before asking for a speed.
+  if (!m.belt_running) {
     clearTargets();
     has_last_speed_ = has_last_incline_ = false;
   }

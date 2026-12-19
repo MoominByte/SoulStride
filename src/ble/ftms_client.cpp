@@ -138,6 +138,12 @@ void onControlPoint(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
   g_ftms.onControlIndication(data, len);
 }
 
+// The T3S Plus reports 0 km/h when stopped or paused.
+bool beltRunning() {
+  const TreadmillState s = g_state.snapshot();
+  return s.data.has_speed && s.data.speed_kmh >= 0.5f;
+}
+
 void onTreadmillData(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
                      bool) {
   ftms::TreadmillData d;
@@ -351,7 +357,7 @@ void FtmsClient::driveControl(uint32_t now_ms) {
   MachineView m;
   m.speed_kmh = s.data.has_speed ? s.data.speed_kmh : 0;
   m.incline_pct = s.data.has_incline ? s.data.incline_pct : 0;
-  m.belt_running = m.speed_kmh >= 0.5f;
+  m.belt_running = beltRunning();
 
   uint8_t buf[ControlQueue::kMaxWriteLen];
   const size_t n = g_control.nextWrite(now_ms, m, buf);
@@ -382,6 +388,10 @@ bool FtmsClient::controlAvailable() const {
 
 bool FtmsClient::setTargetSpeed(float kmh) {
   if (!controlAvailable()) return false;
+  if (!beltRunning()) {
+    log_w("Speed refused: belt not running (start first)");
+    return false;
+  }
   g_control.setSpeedTarget(kmh);
   log_i("Speed target %.1f km/h (clamped %.1f)", double(kmh),
         double(g_control.speedTarget()));
@@ -390,6 +400,10 @@ bool FtmsClient::setTargetSpeed(float kmh) {
 
 bool FtmsClient::setTargetIncline(float pct) {
   if (!controlAvailable()) return false;
+  if (!beltRunning()) {
+    log_w("Incline refused: belt not running (start first)");
+    return false;
+  }
   g_control.setInclineTarget(pct);
   log_i("Incline target %.1f %% (clamped %.0f %%)", double(pct),
         double(g_control.inclineTarget()));
