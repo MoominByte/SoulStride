@@ -41,6 +41,12 @@
 #include "rsc.h"
 #include "stride_model.h"
 
+#ifdef USING_NIMBLE_ARDUINO_HEADERS
+#include "nimble/nimble/host/services/gap/include/services/gap/ble_svc_gap.h"
+#else
+#include "services/gap/ble_svc_gap.h"
+#endif
+
 #ifndef SOULSTRIDE_FW_VERSION
 #define SOULSTRIDE_FW_VERSION "dev"
 #endif
@@ -58,7 +64,16 @@ const StrideModel g_stride(config::kCadenceTable,
 
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer*, NimBLEConnInfo& info) override {
-    log_i("Watch connected: %s", info.getAddress().toString().c_str());
+    log_i("Watch connected: %s (handle %u, interval %u x1.25 ms)",
+          info.getAddress().toString().c_str(), info.getConnHandle(),
+          info.getConnInterval());
+  }
+  void onAuthenticationComplete(NimBLEConnInfo& info) override {
+    log_i("Watch security: encrypted=%d bonded=%d authenticated=%d",
+          info.isEncrypted(), info.isBonded(), info.isAuthenticated());
+  }
+  void onMTUChange(uint16_t mtu, NimBLEConnInfo&) override {
+    log_i("Watch MTU %u", mtu);
   }
   void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int reason) override {
     log_i("Watch disconnected (reason %d), advertising again", reason);
@@ -83,6 +98,15 @@ MeasurementCallbacks g_measurement_cb;
 }  // namespace
 
 void RscServer::begin() {
+  // Garmin bonds with its sensors: accept "just works" pairing WITH bonding
+  // (no PIN, no MITM). Without bonding some watches report "device may not
+  // be in pairing mode".
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
+  NimBLEDevice::setSecurityAuth(config::kRscBonding, false, true);
+  // GAP Appearance (0x2A01), read by the watch after connecting, must match
+  // the advertised appearance.
+  ble_svc_gap_device_appearance_set(rsc::kAppearanceInShoe);
+
   NimBLEServer* server = NimBLEDevice::createServer();
   server->setCallbacks(&g_server_cb, false);
   server->advertiseOnDisconnect(true);

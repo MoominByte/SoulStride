@@ -23,6 +23,9 @@ constexpr bool kPaceIsUint16 = false;  // Phase 0: T3S Plus never sends pace
 
 // ---- Footpod output --------------------------------------------------------------
 constexpr uint32_t kRscNotifyIntervalMs = 1000;   // Garmin expects ~1 Hz
+// Accept bonding ("just works") when the watch pairs. Set false to test
+// pairing without bonding.
+constexpr bool kRscBonding = true;
 constexpr float kRunThresholdKmh = 7.0f;          // walking/running flag
 // Treadmill data older than this is ignored (speed reported as 0).
 constexpr uint32_t kStaleDataMs = 3000;

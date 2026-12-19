@@ -57,12 +57,18 @@ void setup() {
   // TODO(phase1): NimBLEDevice::setPower(...) tuned once range is tested.
 
   g_rsc.begin();   // peripheral: advertise foot pod for the watch
+#ifndef SOULSTRIDE_FAKE_SPEED
   g_ftms.begin();  // central: find and connect to the treadmill
+#else
+  log_w("FAKE SPEED build: treadmill scan disabled");
+#endif
 }
 
 void loop() {
   const uint32_t now = millis();
+#ifndef SOULSTRIDE_FAKE_SPEED
   g_ftms.loop(now);
+#endif
   g_rsc.loop(now);
   pollConfirmButton(now);
   updateLed(now);
