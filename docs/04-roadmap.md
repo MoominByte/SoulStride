@@ -33,13 +33,13 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - reconnexion automatique après coupure du tapis ou de l'ESP32, sans ré-appairer la montre. ✅ tapis (mise en veille et retour) et montre (reflash sans ré-appairage), 2026-12-19
 
 ## Phase 2 — Contrôle bidirectionnel (seulement dans le scénario A)
-- [ ] `FtmsClient` : indication 0x2AD9, Request Control, file de commandes avec attente de réponse (timeout 3 s)
-- [ ] Wi-Fi : point d'accès « SoulStride-setup » au premier démarrage, puis mode station (identifiants en NVS)
-- [ ] `WebUi` : page mobile (WebSocket) avec vitesse +/−, inclinaison +/−, start/pause/stop, presets, état en direct
-- [ ] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s
-- [ ] Confirmation locale (bouton BOOT) pour autoriser start
-- [ ] Séances d'intervalles simples (JSON : liste de {durée, vitesse, inclinaison})
-- [ ] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`)
+- [x] `FtmsClient` : indication 0x2AD9, Request Control, file de commandes avec attente de réponse (timeout 3 s). Codé, env `xiao_esp32c6_control` + console série. **Essai sur le tapis le 2026-12-19** (`docs/05-phase2-essai-controle.md`) : start refusé sans BOOT ✅, start avec BOOT ✅, speed 3 ✅, incline 2 puis 0 ✅, pause ✅, stop ✅, commande inconnue rejetée ✅. Second essai : montée par paliers 3 → 5 → 7 → 8 km/h ✅ ; `speed 8` pendant une pause n'a rien fait bouger ✅, **mais elle était mémorisée et appliquée après BOOT + start** → corrigé : consignes refusées tant que la courroie est arrêtée. Troisième essai : `speed 8` en pause refusé ✅, BOOT + start repart à 1 km/h sans reprise ✅, montée 8 → 14 par paliers ✅, `speed 16` ramené à 14 ✅, descente 14 → 1 par paliers ✅, stop ✅. **Chemin de contrôle validé sur le tapis.**
+- [x] Wi-Fi : point d'accès « SoulStride-setup » au premier démarrage, puis mode station (identifiants en NVS). **Validé le 2026-12-19** (setup AP puis station, accès par http://soulstride.local)
+- [x] `WebUi` : page mobile (WebSocket) avec vitesse +/−, inclinaison +/−, start/pause/stop, presets, état en direct. **Validé le 2026-12-19** : start refusé sans BOOT, start avec BOOT, vitesse jusqu'à 14 km/h et inclinaison jusqu'à 10 % par paliers, pause, stop
+- [x] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s ou déconnexion du téléphone qui contrôle. **Validé le 2026-12-19** : écran verrouillé courroie en marche → déconnexion détectée, pause acceptée par le tapis en 144 ms. Le délai de 5 s sans signal (connexion ouverte mais muette) n'a pas encore été déclenché en réel
+- [x] Confirmation locale (bouton BOOT) pour autoriser start (vérifiée aussi au moment de l'envoi)
+- [x] Séances d'intervalles simples (liste de {durée, vitesse, inclinaison}, saisie sur la page web, format texte `5:00 6 0` par ligne). **Validé le 2026-12-19** : séance de 4 × 15 s (étapes à 10 ms près), refus courroie arrêtée et séance déjà en cours, pause/reprise de séance, fin de séance. Pas encore essayé : arrêt de la courroie en pleine séance (couvert par un test natif)
+- [x] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`) : `ControlQueue` (`control.h`) et `WorkoutPlayer` (`workout.h`), 18 tests
 
 **Acceptation** : toute commande hors limites est clampée, la perte du téléphone met le tapis en pause en moins de 6 s, et aucun start n'est possible sans appui sur le bouton.
 

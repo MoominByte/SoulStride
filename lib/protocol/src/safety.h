@@ -29,6 +29,8 @@ class SafetyGovernor {
   // (button press on the XIAO or on-screen confirm) within the window.
   void noteLocalConfirm(uint32_t now_ms) { confirm_ms_ = now_ms; has_confirm_ = true; }
   bool startAllowed(uint32_t now_ms, uint32_t window_ms = 30000) const;
+  // Milliseconds left in the start window (0 when start is not allowed).
+  uint32_t startWindowLeftMs(uint32_t now_ms, uint32_t window_ms = 30000) const;
 
   // Heartbeat from whichever client is controlling (web socket ping, etc.).
   void heartbeat(uint32_t now_ms) { last_hb_ms_ = now_ms; has_hb_ = true; }

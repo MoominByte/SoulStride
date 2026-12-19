@@ -55,8 +55,25 @@ constexpr SafetyLimits kSafety = {
 };
 
 // ---- Features (enable phase by phase) ------------------------------------------
-constexpr bool kEnableControl = false;    // Phase 2 — only after Phase 0 says OK
-constexpr bool kEnableWifi = false;       // Phase 2
+// Control stays OFF in the default build. The xiao_esp32c6_control env sets
+// SOULSTRIDE_ENABLE_CONTROL=1 for supervised tests (see CLAUDE.md, rule 4).
+#ifndef SOULSTRIDE_ENABLE_CONTROL
+#define SOULSTRIDE_ENABLE_CONTROL 0
+#endif
+constexpr bool kEnableControl = SOULSTRIDE_ENABLE_CONTROL != 0;
+// Command granularity of the T3S Plus (Phase 0: speed step 0.1, incline 1 %).
+constexpr float kSpeedStepKmh = 0.1f;
+constexpr float kInclineStepPct = 1.0f;
+// Wi-Fi + web UI: off in the default build (keeps the footpod build lean);
+// the xiao_esp32c6_control env turns it on.
+#ifndef SOULSTRIDE_ENABLE_WIFI
+#define SOULSTRIDE_ENABLE_WIFI 0
+#endif
+constexpr bool kEnableWifi = SOULSTRIDE_ENABLE_WIFI != 0;
+constexpr const char* kHostname = "soulstride";          // http://soulstride.local
+constexpr const char* kSetupApSsid = "SoulStride-setup";
+constexpr const char* kSetupApPassword = "soulstride";   // WPA2, >= 8 chars
+constexpr uint32_t kWifiConnectTimeoutMs = 20000;        // then setup AP too
 constexpr bool kEnableFtmsProxy = false;  // Phase 3
 
 // ---- Hardware ----------------------------------------------------------------------

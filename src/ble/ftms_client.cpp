@@ -1,4 +1,5 @@
-// SoulStride — FTMS client (BLE central). Phase 1: read-only. The protocol
+// SoulStride — FTMS client (BLE central). Read-only unless
+// config::kEnableControl, then drives ControlQueue (lib/protocol). The protocol
 // decoding is done and unit-tested in
 // lib/protocol (ftms.h); this file only does the NimBLE plumbing.
 //
@@ -44,8 +45,10 @@
 #include <cstring>
 #include <strings.h>
 
+#include "../app.h"
 #include "../config.h"
 #include "../treadmill_state.h"
+#include "control.h"
 #include "ftms.h"
 
 namespace soulstride {
@@ -103,6 +106,44 @@ class ClientCallbacks : public NimBLEClientCallbacks {
 ScanCallbacks g_scan_cb;
 ClientCallbacks g_client_cb;
 
+// Owned by loop() only (never touched from NimBLE callbacks).
+ControlQueue g_control(g_safety, config::kSpeedStepKmh,
+                       config::kInclineStepPct);
+
+const char* opName(ControlOp op) {
+  switch (op) {
+    case ControlOp::RequestControl: return "request-control";
+    case ControlOp::SetSpeed: return "speed";
+    case ControlOp::SetIncline: return "incline";
+    case ControlOp::Start: return "start";
+    case ControlOp::Pause: return "pause";
+    case ControlOp::Stop: return "stop";
+    case ControlOp::None: break;
+  }
+  return "none";
+}
+
+const char* outcomeName(ControlOutcome o) {
+  switch (o) {
+    case ControlOutcome::Success: return "ok";
+    case ControlOutcome::Failed: return "FAILED";
+    case ControlOutcome::Timeout: return "TIMEOUT";
+    case ControlOutcome::Refused: return "REFUSED";
+  }
+  return "?";
+}
+
+void onControlPoint(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
+                    bool) {
+  g_ftms.onControlIndication(data, len);
+}
+
+// The T3S Plus reports 0 km/h when stopped or paused.
+bool beltRunning() {
+  const TreadmillState s = g_state.snapshot();
+  return s.data.has_speed && s.data.speed_kmh >= 0.5f;
+}
+
 void onTreadmillData(NimBLERemoteCharacteristic*, uint8_t* data, size_t len,
                      bool) {
   ftms::TreadmillData d;
@@ -153,6 +194,13 @@ void FtmsClient::onFound(const uint8_t addr[6], uint8_t addr_type) {
   found_.store(true);
 }
 
+void FtmsClient::onControlIndication(const uint8_t* data, size_t len) {
+  ftms::ControlResponse r;
+  if (!ftms::parseControlResponse(data, len, r)) return;
+  cp_mail_.store((1u << 16) | (uint32_t(uint8_t(r.request)) << 8) |
+                 uint8_t(r.result));
+}
+
 void FtmsClient::enter(Phase p, uint32_t now_ms) {
   phase_ = p;
   phase_since_ms_ = now_ms;
@@ -168,6 +216,9 @@ void FtmsClient::dropLink(uint32_t now_ms, const char* why) {
   log_w("Treadmill link down: %s; retry in %lu ms", why,
         static_cast<unsigned long>(backoff_ms_));
   g_state.setConnected(false);
+  g_control.reset();  // control must be requested again on the next link
+  cp_ = nullptr;
+  cp_mail_.store(0);
   if (client_ && client_->isConnected()) client_->disconnect();
   enter(Phase::Backoff, now_ms);
 }
@@ -220,6 +271,8 @@ void FtmsClient::loop(uint32_t now_ms) {
         dropLink(now_ms, "disconnected");
       } else if (now_ms - last_data_ms_.load() > config::kTreadmillWatchdogMs) {
         dropLink(now_ms, "no data (watchdog)");
+      } else {
+        driveControl(now_ms);
       }
       break;
 
@@ -272,18 +325,105 @@ bool FtmsClient::discover() {
   if (training && training->canNotify())
     training->subscribe(true, onTrainingStatus);
 
-  // Phase 2: if config::kEnableControl, subscribe INDICATE on 0x2AD9 here,
-  // before any write, then send Request Control.
+  cp_ = nullptr;
+  if (config::kEnableControl) {
+    // Indications MUST be on before the first write (Request Control is
+    // then sent by ControlQueue before any other opcode).
+    NimBLERemoteCharacteristic* cp =
+        svc->getCharacteristic(NimBLEUUID(ftms::kControlPointUuid));
+    if (cp && cp->canWrite() && cp->canIndicate() &&
+        cp->subscribe(false, onControlPoint)) {
+      cp_ = cp;
+      log_i("Control Point 0x2AD9 ready (indications on)");
+    } else {
+      log_e("Control Point unavailable: running read-only");
+    }
+  }
   return true;
+}
+
+void FtmsClient::driveControl(uint32_t now_ms) {
+  if (!cp_) return;
+  const uint32_t mail = cp_mail_.exchange(0);
+  if (mail) {
+    ftms::ControlResponse r;
+    r.request = ftms::OpCode((mail >> 8) & 0xFF);
+    r.result = ftms::ResultCode(mail & 0xFF);
+    g_control.onResponse(r, now_ms);
+  }
+  g_control.poll(now_ms);
+
+  const TreadmillState s = g_state.snapshot();
+  MachineView m;
+  m.speed_kmh = s.data.has_speed ? s.data.speed_kmh : 0;
+  m.incline_pct = s.data.has_incline ? s.data.incline_pct : 0;
+  m.belt_running = beltRunning();
+
+  uint8_t buf[ControlQueue::kMaxWriteLen];
+  const size_t n = g_control.nextWrite(now_ms, m, buf);
+  if (n > 0) {
+    log_i("Control Point write: %s (%u bytes)", opName(g_control.inFlightOp()),
+          unsigned(n));
+    // On failure nothing else to do: the queue times out after 3 s and
+    // retries what must be retried (pause / stop).
+    if (!cp_->writeValue(buf, n, true)) log_w("Control Point write failed");
+  }
+
+  ControlEvent e;
+  while (g_control.popEvent(e)) {
+    if (e.op == ControlOp::SetSpeed || e.op == ControlOp::SetIncline)
+      log_i("Control %s %.1f -> %s", opName(e.op), double(e.value),
+            outcomeName(e.outcome));
+    else
+      log_i("Control %s -> %s", opName(e.op), outcomeName(e.outcome));
+  }
+  g_state.setControlGranted(g_control.controlGranted());
 }
 
 bool FtmsClient::connected() const { return phase_ == Phase::Ready; }
 
-bool FtmsClient::requestControl() { return false; }    // TODO(phase2)
-bool FtmsClient::setTargetSpeed(float) { return false; }   // TODO(phase2)
-bool FtmsClient::setTargetIncline(float) { return false; } // TODO(phase2)
-bool FtmsClient::start() { return false; }             // TODO(phase2)
-bool FtmsClient::pause() { return false; }             // TODO(phase2)
-bool FtmsClient::stop() { return false; }              // TODO(phase2)
+bool FtmsClient::controlAvailable() const {
+  return config::kEnableControl && phase_ == Phase::Ready && cp_ != nullptr;
+}
+
+bool FtmsClient::setTargetSpeed(float kmh) {
+  if (!controlAvailable()) return false;
+  if (!beltRunning()) {
+    log_w("Speed refused: belt not running (start first)");
+    return false;
+  }
+  g_control.setSpeedTarget(kmh);
+  log_i("Speed target %.1f km/h (clamped %.1f)", double(kmh),
+        double(g_control.speedTarget()));
+  return true;
+}
+
+bool FtmsClient::setTargetIncline(float pct) {
+  if (!controlAvailable()) return false;
+  if (!beltRunning()) {
+    log_w("Incline refused: belt not running (start first)");
+    return false;
+  }
+  g_control.setInclineTarget(pct);
+  log_i("Incline target %.1f %% (clamped %.0f %%)", double(pct),
+        double(g_control.inclineTarget()));
+  return true;
+}
+
+bool FtmsClient::start(uint32_t now_ms) {
+  return controlAvailable() && g_control.requestStart(now_ms);
+}
+
+bool FtmsClient::pause() {
+  if (!controlAvailable()) return false;
+  g_control.requestPause();
+  return true;
+}
+
+bool FtmsClient::stop() {
+  if (!controlAvailable()) return false;
+  g_control.requestStop();
+  return true;
+}
 
 }  // namespace soulstride

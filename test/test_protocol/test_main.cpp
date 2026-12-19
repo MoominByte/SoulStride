@@ -3,10 +3,13 @@
 
 #include <cstring>
 
+#include "command.h"
+#include "control.h"
 #include "ftms.h"
 #include "rsc.h"
 #include "safety.h"
 #include "stride_model.h"
+#include "workout.h"
 
 using namespace soulstride;
 
@@ -218,6 +221,9 @@ void test_safety_start_and_link() {
   g.noteLocalConfirm(1000);
   TEST_ASSERT_TRUE(g.startAllowed(20000));
   TEST_ASSERT_FALSE(g.startAllowed(40000));
+  TEST_ASSERT_EQUAL_UINT32(30000, g.startWindowLeftMs(1000));
+  TEST_ASSERT_EQUAL_UINT32(11000, g.startWindowLeftMs(20000));
+  TEST_ASSERT_EQUAL_UINT32(0, g.startWindowLeftMs(40000));
   TEST_ASSERT_FALSE(g.linkLost(0));
   g.heartbeat(1000);
   TEST_ASSERT_FALSE(g.linkLost(5000));
@@ -281,6 +287,467 @@ void test_merge_split_record() {
   TEST_ASSERT_EQUAL_UINT32(142, acc.distance_m);
 }
 
+// ---- Control queue (phase 2) ----------------------------------------------------
+
+namespace {
+
+// Feeds the indication the treadmill would send for the command in flight.
+void ack(ControlQueue& q, ftms::OpCode op, uint32_t now,
+         ftms::ResultCode rc = ftms::ResultCode::Success) {
+  ftms::ControlResponse r;
+  r.request = op;
+  r.result = rc;
+  q.onResponse(r, now);
+}
+
+MachineView running(float speed, float incline = 0) {
+  MachineView m;
+  m.speed_kmh = speed;
+  m.incline_pct = incline;
+  m.belt_running = true;
+  return m;
+}
+
+// Requests control and acknowledges it.
+void grant(ControlQueue& q, uint8_t* b, uint32_t now) {
+  q.requestPause();  // anything pending triggers Request Control
+  TEST_ASSERT_EQUAL(1, q.nextWrite(now, MachineView{}, b));
+  TEST_ASSERT_EQUAL_HEX8(0x00, b[0]);
+  ack(q, ftms::OpCode::RequestControl, now);
+  TEST_ASSERT_TRUE(q.controlGranted());
+  TEST_ASSERT_EQUAL(2, q.nextWrite(now, MachineView{}, b));  // the pause
+  ack(q, ftms::OpCode::StopOrPause, now);
+  ControlEvent e;
+  while (q.popEvent(e)) {}
+}
+
+}  // namespace
+
+void test_control_idle_sends_nothing() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  TEST_ASSERT_EQUAL(0, q.nextWrite(0, running(5.0f), b));
+}
+
+void test_control_request_control_first() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  q.setSpeedTarget(6.0f);
+  TEST_ASSERT_EQUAL(1, q.nextWrite(0, running(5.0f), b));
+  TEST_ASSERT_EQUAL_HEX8(0x00, b[0]);
+  TEST_ASSERT_EQUAL(0, q.nextWrite(10, running(5.0f), b));  // one in flight
+  ack(q, ftms::OpCode::RequestControl, 20);
+  TEST_ASSERT_EQUAL(3, q.nextWrite(30, running(5.0f), b));
+  TEST_ASSERT_EQUAL_HEX8(0x02, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x58, b[1]);  // 600 = 0x0258
+  TEST_ASSERT_EQUAL_HEX8(0x02, b[2]);
+}
+
+void test_control_speed_is_clamped_and_ramped() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.setSpeedTarget(30.0f);  // way above the 14 km/h hard limit
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 14.0f, q.speedTarget());
+  uint32_t t = 1000;
+  float belt = 5.0f;
+  for (int i = 0; i < 20 && q.hasSpeedTarget(); ++i, t += 1000) {
+    const size_t n = q.nextWrite(t, running(belt), b);
+    if (n == 0) continue;
+    TEST_ASSERT_EQUAL_HEX8(0x02, b[0]);
+    const float sent = (b[1] | (b[2] << 8)) / 100.0f;
+    TEST_ASSERT_TRUE(sent <= 14.0f + 0.001f);
+    TEST_ASSERT_TRUE(sent <= belt + kLim.max_speed_step_kmh + 0.001f);
+    ack(q, ftms::OpCode::SetTargetSpeed, t);
+    belt = sent;  // the belt reaches it before the next tick
+  }
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());  // reached, then cleared
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 14.0f, belt);
+  TEST_ASSERT_EQUAL(0, q.nextWrite(t + 5000, running(14.0f), b));
+}
+
+void test_control_no_speed_while_belt_stopped() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.setSpeedTarget(8.0f);
+  TEST_ASSERT_EQUAL(0, q.nextWrite(5000, MachineView{}, b));  // stopped
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());                      // dropped
+}
+
+void test_control_start_needs_local_confirm() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  TEST_ASSERT_FALSE(q.requestStart(1000));
+  TEST_ASSERT_EQUAL(0, q.nextWrite(1000, MachineView{}, b));
+  g.noteLocalConfirm(2000);
+  TEST_ASSERT_TRUE(q.requestStart(3000));
+  TEST_ASSERT_EQUAL(1, q.nextWrite(3000, MachineView{}, b));
+  TEST_ASSERT_EQUAL_HEX8(0x00, b[0]);  // Request Control first
+  ack(q, ftms::OpCode::RequestControl, 3100);
+  TEST_ASSERT_EQUAL(1, q.nextWrite(3200, MachineView{}, b));
+  TEST_ASSERT_EQUAL_HEX8(0x07, b[0]);
+}
+
+void test_control_start_expires_while_queued() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  g.noteLocalConfirm(0);
+  TEST_ASSERT_TRUE(q.requestStart(1000));
+  TEST_ASSERT_EQUAL(1, q.nextWrite(1000, MachineView{}, b));  // Request Ctl
+  ack(q, ftms::OpCode::RequestControl, 1000);
+  TEST_ASSERT_EQUAL(0, q.nextWrite(40000, MachineView{}, b));  // window gone
+  ControlEvent e;
+  bool refused = false;
+  while (q.popEvent(e))
+    if (e.op == ControlOp::Start && e.outcome == ControlOutcome::Refused)
+      refused = true;
+  TEST_ASSERT_TRUE(refused);
+}
+
+void test_control_pause_preempts_everything() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  g.noteLocalConfirm(0);
+  q.setSpeedTarget(9.0f);
+  q.setInclineTarget(3.0f);
+  q.requestPause();
+  TEST_ASSERT_FALSE(q.requestStart(100));  // no start while halting
+  TEST_ASSERT_EQUAL(2, q.nextWrite(100, running(8.0f), b));
+  TEST_ASSERT_EQUAL_HEX8(0x08, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x02, b[1]);
+  ack(q, ftms::OpCode::StopOrPause, 200);
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());   // pause drops the targets
+  TEST_ASSERT_FALSE(q.hasInclineTarget());
+  TEST_ASSERT_EQUAL(0, q.nextWrite(5000, running(8.0f), b));
+}
+
+void test_control_stop_supersedes_pause() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.requestPause();
+  q.requestStop();
+  TEST_ASSERT_EQUAL(2, q.nextWrite(100, running(8.0f), b));
+  TEST_ASSERT_EQUAL_HEX8(0x01, b[1]);  // Stop
+  ack(q, ftms::OpCode::StopOrPause, 200);
+  TEST_ASSERT_EQUAL(0, q.nextWrite(300, running(8.0f), b));
+}
+
+void test_control_halt_retried_on_timeout() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.requestPause();
+  uint32_t t = 1000;
+  int sent = 0;
+  for (int i = 0; i < 10; ++i, t += ControlQueue::kResponseTimeoutMs) {
+    if (q.nextWrite(t, running(8.0f), b) == 2) ++sent;
+    q.poll(t + ControlQueue::kResponseTimeoutMs);  // never answered
+  }
+  TEST_ASSERT_EQUAL(ControlQueue::kMaxHaltAttempts, sent);
+  TEST_ASSERT_FALSE(q.inFlight());
+}
+
+void test_control_not_permitted_requests_again() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.requestPause();
+  TEST_ASSERT_EQUAL(2, q.nextWrite(100, running(8.0f), b));
+  ack(q, ftms::OpCode::StopOrPause, 150, ftms::ResultCode::ControlNotPermitted);
+  TEST_ASSERT_FALSE(q.controlGranted());
+  TEST_ASSERT_EQUAL(1, q.nextWrite(200, running(8.0f), b));  // ask again
+  TEST_ASSERT_EQUAL_HEX8(0x00, b[0]);
+  ack(q, ftms::OpCode::RequestControl, 250);
+  TEST_ASSERT_EQUAL(2, q.nextWrite(300, running(8.0f), b));  // pause retried
+  TEST_ASSERT_EQUAL_HEX8(0x08, b[0]);
+}
+
+void test_control_refused_drops_everything() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  q.setSpeedTarget(8.0f);
+  q.requestPause();
+  TEST_ASSERT_EQUAL(1, q.nextWrite(0, running(6.0f), b));
+  ack(q, ftms::OpCode::RequestControl, 10,
+      ftms::ResultCode::ControlNotPermitted);
+  TEST_ASSERT_FALSE(q.controlGranted());
+  TEST_ASSERT_FALSE(q.haltPending());
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());
+  TEST_ASSERT_EQUAL(0, q.nextWrite(5000, running(6.0f), b));
+}
+
+void test_control_incline_rounded_and_clamped() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g, 0.1f, 1.0f);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  q.setInclineTarget(4.6f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, q.inclineTarget());
+  q.setInclineTarget(25.0f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, q.inclineTarget());
+  q.setInclineTarget(-3.0f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, q.inclineTarget());
+  grant(q, b, 0);
+  q.setInclineTarget(7.0f);  // belt at 2 %: step limit 2 -> 4 %
+  TEST_ASSERT_EQUAL(3, q.nextWrite(1000, running(6.0f, 2.0f), b));
+  TEST_ASSERT_EQUAL_HEX8(0x03, b[0]);
+  TEST_ASSERT_EQUAL(40, b[1] | (b[2] << 8));  // 4.0 % -> 40
+}
+
+void test_control_stale_response_ignored() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  q.requestPause();
+  TEST_ASSERT_EQUAL(1, q.nextWrite(0, MachineView{}, b));
+  ack(q, ftms::OpCode::SetTargetSpeed, 10);  // not what is in flight
+  TEST_ASSERT_TRUE(q.inFlight());
+  TEST_ASSERT_FALSE(q.controlGranted());
+}
+
+void test_control_reset_on_link_loss() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.setSpeedTarget(9.0f);
+  TEST_ASSERT_EQUAL(3, q.nextWrite(1000, running(8.0f), b));
+  q.reset();
+  TEST_ASSERT_FALSE(q.controlGranted());
+  TEST_ASSERT_FALSE(q.inFlight());
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());
+  TEST_ASSERT_EQUAL(0, q.nextWrite(2000, running(8.0f), b));
+}
+
+void test_control_belt_stop_drops_targets() {
+  SafetyGovernor g(kLim);
+  ControlQueue q(g);
+  uint8_t b[ControlQueue::kMaxWriteLen];
+  grant(q, b, 0);
+  q.setSpeedTarget(12.0f);
+  TEST_ASSERT_EQUAL(3, q.nextWrite(1000, running(6.0f), b));
+  ack(q, ftms::OpCode::SetTargetSpeed, 1100);
+  TEST_ASSERT_TRUE(q.hasSpeedTarget());       // 12 not reached yet
+  q.nextWrite(2000, MachineView{}, b);        // belt stopped at the console
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());
+  // A target asked while paused must not be applied after a later Start
+  // (seen on the T3S Plus: pause, "speed 8", BOOT + start -> ramped to 8).
+  g.noteLocalConfirm(3000);
+  q.setSpeedTarget(8.0f);
+  q.nextWrite(3000, MachineView{}, b);
+  TEST_ASSERT_FALSE(q.hasSpeedTarget());
+  TEST_ASSERT_TRUE(q.requestStart(3100));
+  TEST_ASSERT_EQUAL(1, q.nextWrite(3100, MachineView{}, b));  // Start
+  TEST_ASSERT_EQUAL_HEX8(0x07, b[0]);
+  ack(q, ftms::OpCode::StartOrResume, 3200);
+  TEST_ASSERT_EQUAL(0, q.nextWrite(5000, running(1.0f), b));  // no ramp
+}
+
+// ---- Text commands + mailbox (phase 2) ---------------------------------------
+
+void test_command_parse() {
+  Command c = parseCommand("speed 8.5");
+  TEST_ASSERT_TRUE(c.kind == CommandKind::Speed);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.5f, c.value);
+  c = parseCommand("  incline   2  ");
+  TEST_ASSERT_TRUE(c.kind == CommandKind::Incline);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 2.0f, c.value);
+  TEST_ASSERT_TRUE(parseCommand("start").kind == CommandKind::Start);
+  TEST_ASSERT_TRUE(parseCommand("pause\r").kind == CommandKind::Pause);
+  TEST_ASSERT_TRUE(parseCommand("stop").kind == CommandKind::Stop);
+  TEST_ASSERT_TRUE(parseCommand("hb").kind == CommandKind::Heartbeat);
+  TEST_ASSERT_TRUE(parseCommand("status").kind == CommandKind::Status);
+  TEST_ASSERT_TRUE(parseCommand("help").kind == CommandKind::Help);
+  TEST_ASSERT_TRUE(parseCommand("wstart").kind == CommandKind::WorkoutStart);
+  TEST_ASSERT_TRUE(parseCommand("wpause").kind == CommandKind::WorkoutPause);
+  TEST_ASSERT_TRUE(parseCommand("wresume").kind == CommandKind::WorkoutResume);
+  TEST_ASSERT_TRUE(parseCommand("wstop").kind == CommandKind::WorkoutStop);
+}
+
+void test_command_parse_rejects() {
+  TEST_ASSERT_TRUE(parseCommand("").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand(nullptr).kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed abc").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed 8x").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed nan").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed inf").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("speed5").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("start now").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("START").kind == CommandKind::Unknown);
+  TEST_ASSERT_TRUE(parseCommand("include 0").kind == CommandKind::Unknown);
+}
+
+void test_mailbox_fifo_and_full() {
+  SpscMailbox<int, 4> m;  // holds 3
+  int v = 0;
+  TEST_ASSERT_FALSE(m.pop(v));
+  TEST_ASSERT_TRUE(m.push(1));
+  TEST_ASSERT_TRUE(m.push(2));
+  TEST_ASSERT_TRUE(m.push(3));
+  TEST_ASSERT_FALSE(m.push(4));  // full: dropped, never overwrites
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(1, v);
+  TEST_ASSERT_TRUE(m.push(5));   // wraps
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(2, v);
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(3, v);
+  TEST_ASSERT_TRUE(m.pop(v));
+  TEST_ASSERT_EQUAL(5, v);
+  TEST_ASSERT_FALSE(m.pop(v));
+}
+
+// ---- Workout player (phase 2) -----------------------------------------------------
+
+static const WorkoutStep kIntervals[] = {
+    {60, 6.0f, 1.0f}, {30, 10.0f, 1.0f}, {90, 7.0f, 3.0f}};
+
+void test_workout_load_validation() {
+  WorkoutPlayer p;
+  TEST_ASSERT_FALSE(p.load(kIntervals, 0));
+  const WorkoutStep bad[] = {{60, 6.0f, 0.0f}, {0, 8.0f, 0.0f}};
+  TEST_ASSERT_FALSE(p.load(bad, 2));
+  TEST_ASSERT_TRUE(p.state() == WorkoutPlayer::State::Empty);
+  WorkoutStep many[WorkoutPlayer::kMaxSteps + 1];
+  for (auto& s : many) s.duration_s = 10;
+  TEST_ASSERT_FALSE(p.load(many, WorkoutPlayer::kMaxSteps + 1));
+  TEST_ASSERT_TRUE(p.load(kIntervals, 3));
+  TEST_ASSERT_TRUE(p.state() == WorkoutPlayer::State::Ready);
+}
+
+void test_workout_steps_and_finish() {
+  WorkoutPlayer p;
+  TEST_ASSERT_TRUE(p.load(kIntervals, 3));
+  WorkoutStep s;
+  TEST_ASSERT_FALSE(p.tick(0, s));  // not started
+  p.start(1000);
+  TEST_ASSERT_TRUE(p.tick(1000, s));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, s.speed_kmh);
+  TEST_ASSERT_FALSE(p.tick(30000, s));  // same step, no new event
+  TEST_ASSERT_EQUAL_UINT32(31, p.remainingInStepS(30000));
+  TEST_ASSERT_TRUE(p.tick(61000, s));   // step 1 at t = 60 s
+  TEST_ASSERT_EQUAL(1, p.stepIndex());
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.0f, s.speed_kmh);
+  TEST_ASSERT_TRUE(p.tick(91000, s));   // step 2 at t = 90 s
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.0f, s.incline_pct);
+  TEST_ASSERT_FALSE(p.tick(181000, s)); // 180 s: done
+  TEST_ASSERT_TRUE(p.state() == WorkoutPlayer::State::Finished);
+}
+
+void test_workout_pause_freezes_clock() {
+  WorkoutPlayer p;
+  TEST_ASSERT_TRUE(p.load(kIntervals, 3));
+  WorkoutStep s;
+  p.start(0);
+  TEST_ASSERT_TRUE(p.tick(0, s));
+  p.pause(50000);                       // 10 s left in step 0
+  TEST_ASSERT_FALSE(p.tick(500000, s));
+  TEST_ASSERT_EQUAL_UINT32(10, p.remainingInStepS(500000));
+  p.resume(500000);
+  TEST_ASSERT_FALSE(p.tick(509000, s));
+  TEST_ASSERT_TRUE(p.tick(510000, s));  // step 1 exactly 10 s after resume
+  TEST_ASSERT_EQUAL(1, p.stepIndex());
+}
+
+void test_workout_late_tick_skips_elapsed_steps() {
+  WorkoutPlayer p;
+  TEST_ASSERT_TRUE(p.load(kIntervals, 3));
+  WorkoutStep s;
+  p.start(0);
+  TEST_ASSERT_TRUE(p.tick(0, s));
+  TEST_ASSERT_TRUE(p.tick(100000, s));  // 100 s: steps 0 and 1 elapsed
+  TEST_ASSERT_EQUAL(2, p.stepIndex());
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 7.0f, s.speed_kmh);
+}
+
+// ---- Workout parsing + session ----------------------------------------------------
+
+void test_workout_parse_ok() {
+  WorkoutStep s[8];
+  size_t n = 0, bad = 0;
+  TEST_ASSERT_TRUE(parseWorkout("5:00 6 0; 1:00 10,5 1.5\n90 6 0\n\n", kLim,
+                                s, 8, n, bad) == WorkoutParse::Ok);
+  TEST_ASSERT_EQUAL(3, n);
+  TEST_ASSERT_EQUAL_UINT16(300, s[0].duration_s);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 10.5f, s[1].speed_kmh);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.5f, s[1].incline_pct);
+  TEST_ASSERT_EQUAL_UINT16(90, s[2].duration_s);
+}
+
+void test_workout_parse_errors() {
+  WorkoutStep s[2];
+  size_t n = 0, bad = 0;
+  TEST_ASSERT_TRUE(parseWorkout("", kLim, s, 2, n, bad) == WorkoutParse::Empty);
+  TEST_ASSERT_TRUE(parseWorkout(" ; \n", kLim, s, 2, n, bad) == WorkoutParse::Empty);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 0;60 20 0", kLim, s, 2, n, bad) ==
+                   WorkoutParse::BadLine);  // 20 km/h > 14
+  TEST_ASSERT_EQUAL(2, bad);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 11", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 0.5 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("0 6 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("1:75 6 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("100:00 6 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 6", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 0 9", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 six 0", kLim, s, 2, n, bad) == WorkoutParse::BadLine);
+  TEST_ASSERT_TRUE(parseWorkout("60 6 0;60 6 0;60 6 0", kLim, s, 2, n, bad) ==
+                   WorkoutParse::TooManySteps);
+}
+
+void test_session_never_starts_belt() {
+  static const WorkoutStep st[] = {{60, 8.0f, 1.0f}, {60, 6.0f, 0.0f}};
+  WorkoutSession w;
+  TEST_ASSERT_TRUE(w.start(0, true) == WorkoutSession::Result::NotLoaded);
+  TEST_ASSERT_TRUE(w.load(st, 2) == WorkoutSession::Result::Ok);
+  TEST_ASSERT_TRUE(w.start(0, false) == WorkoutSession::Result::BeltStopped);
+  TEST_ASSERT_FALSE(w.active());
+  TEST_ASSERT_TRUE(w.start(1000, true) == WorkoutSession::Result::Ok);
+  WorkoutStep a;
+  WorkoutSession::Notice no;
+  TEST_ASSERT_TRUE(w.tick(1000, true, a, no));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.0f, a.speed_kmh);
+  TEST_ASSERT_TRUE(w.load(st, 2) == WorkoutSession::Result::Busy);
+}
+
+void test_session_belt_stop_pauses_until_explicit_resume() {
+  static const WorkoutStep st[] = {{60, 8.0f, 1.0f}, {60, 6.0f, 0.0f}};
+  WorkoutSession w;
+  w.load(st, 2);
+  w.start(0, true);
+  WorkoutStep a;
+  WorkoutSession::Notice no;
+  TEST_ASSERT_TRUE(w.tick(0, true, a, no));
+  TEST_ASSERT_FALSE(w.tick(30000, false, a, no));  // belt stopped (pause)
+  TEST_ASSERT_TRUE(no == WorkoutSession::Notice::PausedBeltStopped);
+  TEST_ASSERT_TRUE(w.player().state() == WorkoutPlayer::State::Paused);
+  // Belt restarted (BOOT + Start): nothing is applied without resume().
+  TEST_ASSERT_FALSE(w.tick(90000, true, a, no));
+  TEST_ASSERT_TRUE(w.resume(90000, false) == WorkoutSession::Result::BeltStopped);
+  TEST_ASSERT_TRUE(w.resume(100000, true) == WorkoutSession::Result::Ok);
+  TEST_ASSERT_TRUE(w.tick(100000, true, a, no));  // current step re-applied
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 8.0f, a.speed_kmh);
+  TEST_ASSERT_EQUAL_UINT32(30, w.player().remainingInStepS(100000));  // clock frozen
+  TEST_ASSERT_FALSE(w.tick(110000, true, a, no));
+  TEST_ASSERT_TRUE(w.tick(130000, true, a, no));  // next step
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, a.speed_kmh);
+  TEST_ASSERT_FALSE(w.tick(190000, true, a, no));
+  TEST_ASSERT_TRUE(no == WorkoutSession::Notice::Finished);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -301,5 +768,31 @@ int main(int, char**) {
   RUN_TEST(test_safety_start_and_link);
   RUN_TEST(test_yesoul_t3s_plus_frames);
   RUN_TEST(test_merge_split_record);
+  RUN_TEST(test_control_idle_sends_nothing);
+  RUN_TEST(test_control_request_control_first);
+  RUN_TEST(test_control_speed_is_clamped_and_ramped);
+  RUN_TEST(test_control_no_speed_while_belt_stopped);
+  RUN_TEST(test_control_start_needs_local_confirm);
+  RUN_TEST(test_control_start_expires_while_queued);
+  RUN_TEST(test_control_pause_preempts_everything);
+  RUN_TEST(test_control_stop_supersedes_pause);
+  RUN_TEST(test_control_halt_retried_on_timeout);
+  RUN_TEST(test_control_not_permitted_requests_again);
+  RUN_TEST(test_control_refused_drops_everything);
+  RUN_TEST(test_control_incline_rounded_and_clamped);
+  RUN_TEST(test_control_stale_response_ignored);
+  RUN_TEST(test_control_reset_on_link_loss);
+  RUN_TEST(test_control_belt_stop_drops_targets);
+  RUN_TEST(test_command_parse);
+  RUN_TEST(test_command_parse_rejects);
+  RUN_TEST(test_mailbox_fifo_and_full);
+  RUN_TEST(test_workout_parse_ok);
+  RUN_TEST(test_workout_parse_errors);
+  RUN_TEST(test_session_never_starts_belt);
+  RUN_TEST(test_session_belt_stop_pauses_until_explicit_resume);
+  RUN_TEST(test_workout_load_validation);
+  RUN_TEST(test_workout_steps_and_finish);
+  RUN_TEST(test_workout_pause_freezes_clock);
+  RUN_TEST(test_workout_late_tick_skips_elapsed_steps);
   return UNITY_END();
 }
