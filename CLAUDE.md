@@ -53,7 +53,7 @@ Tapis ──FTMS notify 0x2ACD──► FtmsClient (central) ──► g_state (
 ## Pièges connus
 - Treadmill Data : le **bit 0 est inversé** (0 = vitesse présente). Certains tapis répartissent un enregistrement sur plusieurs notifications avec le bit More Data : il faut **fusionner** les champs, pas écraser.
 - Champs de pace : uint8 selon la spec, mais parfois uint16 en pratique. Voir `config::kPaceIsUint16` et `ftms_probe.py watch --pace-u16`.
-- Garmin peut « ajouter le capteur puis refuser de s'y connecter » avec une émulation RSC sur ESP32. Voir la checklist d'advertising dans `src/ble/rsc_server.cpp`.
+- Garmin peut « ajouter le capteur puis refuser de s'y connecter » avec une émulation RSC sur ESP32 (« device may not be in pairing mode »). **Résolu** en acceptant le bonding « just works » (`config::kRscBonding`) et en réglant l'apparence GAP 0x2A01 sur footpod. Ne retire pas ces réglages. Sur la montre, la vitesse n'apparaît qu'en activité Tapis de course (intérieur).
 - Le tapis n'accepte probablement **qu'un client BLE**. L'app Yesoul et SoulStride ne peuvent pas être connectés en même temps.
 - L'indication sur 0x2AD9 doit être activée **avant** d'écrire dessus. Il faut aussi envoyer `Request Control (0x00)` en premier.
 - XIAO ESP32-C6 : LED utilisateur sur GPIO15 (active à l'état bas). Vérifie sur le wiki Seeed si le comportement diffère.

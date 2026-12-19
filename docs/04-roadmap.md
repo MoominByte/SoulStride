@@ -15,8 +15,8 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 ## Phase 1 — Pont en lecture seule (MVP)
 - [x] `lib/protocol` : décodage FTMS, encodage RSC, modèle de foulée, sécurité + 16 tests
 - [x] Première compilation `xiao_esp32c6` : figer les versions de plateforme et de lib dans `platformio.ini` (pioarduino 61.04.00, core 4.0.0, NimBLE-Arduino 2.6.0)
-- [x] `RscServer` : GATT RSC + Device Information, advertising (checklist dans `rsc_server.cpp`). Codé, **pas encore testé sur montre**
-- [ ] 👤 Appairage montre avec une vitesse **simulée** (constante de 10 km/h derrière un `#define SOULSTRIDE_FAKE_SPEED`) : `pio run -e xiao_esp32c6_fake -t upload`
+- [x] `RscServer` : GATT RSC + Device Information, advertising (checklist dans `rsc_server.cpp`). Validé sur montre (vitesse simulée)
+- [x] 👤 Appairage montre avec une vitesse **simulée** (constante de 10 km/h derrière un `#define SOULSTRIDE_FAKE_SPEED`) : `pio run -e xiao_esp32c6_fake -t upload`. **Validé le 2026-12-19** : la montre affiche 10,0 km/h en activité Tapis de course. Il a fallu accepter le bonding « just works » (sans, la montre disait « device may not be in pairing mode »)
 - [x] `FtmsClient` : scan → connexion → lecture des caractéristiques → notify 0x2ACD → `g_state`. Codé, **pas encore testé sur le tapis**
 - [x] Fusion des notifications partielles (bit More Data) : `ftms::mergeTreadmillData`, utilisée par `StateStore::update`
 - [x] Reconnexion avec backoff (1 s → 30 s) + watchdog 5 s (`config::kTreadmillWatchdogMs`)
