@@ -15,13 +15,13 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 ## Phase 1 — Pont en lecture seule (MVP)
 - [x] `lib/protocol` : décodage FTMS, encodage RSC, modèle de foulée, sécurité + 16 tests
 - [x] Première compilation `xiao_esp32c6` : figer les versions de plateforme et de lib dans `platformio.ini` (pioarduino 61.04.00, core 4.0.0, NimBLE-Arduino 2.6.0)
-- [ ] `RscServer` : GATT RSC + Device Information, advertising (checklist dans `rsc_server.cpp`)
-- [ ] 👤 Appairage montre avec une vitesse **simulée** (constante de 10 km/h derrière un `#define SOULSTRIDE_FAKE_SPEED`)
-- [ ] `FtmsClient` : scan → connexion → lecture des caractéristiques → notify 0x2ACD → `g_state`
+- [x] `RscServer` : GATT RSC + Device Information, advertising (checklist dans `rsc_server.cpp`). Codé, **pas encore testé sur montre**
+- [ ] 👤 Appairage montre avec une vitesse **simulée** (constante de 10 km/h derrière un `#define SOULSTRIDE_FAKE_SPEED`) : `pio run -e xiao_esp32c6_fake -t upload`
+- [x] `FtmsClient` : scan → connexion → lecture des caractéristiques → notify 0x2ACD → `g_state`. Codé, **pas encore testé sur le tapis**
 - [x] Fusion des notifications partielles (bit More Data) : `ftms::mergeTreadmillData`, utilisée par `StateStore::update`
-- [ ] Reconnexion avec backoff + watchdog 5 s
-- [ ] `RscServer::loop` branché sur `g_state` + `StrideModel` + `DistanceTracker`
-- [ ] LED d'état
+- [x] Reconnexion avec backoff (1 s → 30 s) + watchdog 5 s (`config::kTreadmillWatchdogMs`)
+- [x] `RscServer::loop` branché sur `g_state` + `StrideModel` + `DistanceTracker`
+- [x] LED d'état (rapide = recherche du tapis, lent = tapis sans montre, fixe = les deux)
 - [ ] 👤 Test réel de 20 min : distance montre vs console
 
 **Acceptation** :

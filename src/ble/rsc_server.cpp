@@ -1,4 +1,4 @@
-// SoulStride — RSC foot pod server — SKELETON, to be implemented in Phase 1.
+// SoulStride — RSC foot pod server (BLE peripheral for the Garmin watch).
 //
 // GATT layout (see docs/03-protocoles-ble.md):
 //   Service 0x1814 Running Speed and Cadence
@@ -41,19 +41,139 @@
 #include "rsc.h"
 #include "stride_model.h"
 
+#ifndef SOULSTRIDE_FW_VERSION
+#define SOULSTRIDE_FW_VERSION "dev"
+#endif
+
 namespace soulstride {
 
 RscServer g_rsc;
 
+namespace {
+
+const StrideModel g_stride(config::kCadenceTable,
+                           sizeof(config::kCadenceTable) /
+                               sizeof(config::kCadenceTable[0]),
+                           config::kRunThresholdKmh);
+
+class ServerCallbacks : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer*, NimBLEConnInfo& info) override {
+    log_i("Watch connected: %s", info.getAddress().toString().c_str());
+  }
+  void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int reason) override {
+    log_i("Watch disconnected (reason %d), advertising again", reason);
+    g_rsc.onSubscribeChanged(false);
+    // advertiseOnDisconnect(true) restarts advertising for us.
+  }
+};
+
+class MeasurementCallbacks : public NimBLECharacteristicCallbacks {
+  void onSubscribe(NimBLECharacteristic*, NimBLEConnInfo&,
+                   uint16_t sub_value) override {
+    const bool notifying = (sub_value & 0x0001) != 0;
+    log_i("Watch %s RSC measurements",
+          notifying ? "subscribed to" : "unsubscribed from");
+    g_rsc.onSubscribeChanged(notifying);
+  }
+};
+
+ServerCallbacks g_server_cb;
+MeasurementCallbacks g_measurement_cb;
+
+}  // namespace
+
 void RscServer::begin() {
-  // TODO(phase1): create NimBLEServer, services, characteristics, advertising.
-  log_i("RSC server: foot pod '%s' (TODO phase 1)", config::kDeviceName);
+  NimBLEServer* server = NimBLEDevice::createServer();
+  server->setCallbacks(&g_server_cb, false);
+  server->advertiseOnDisconnect(true);
+
+  // ---- Running Speed and Cadence -------------------------------------------
+  NimBLEService* rsc_svc = server->createService(NimBLEUUID(rsc::kServiceUuid));
+  measurement_ = rsc_svc->createCharacteristic(
+      NimBLEUUID(rsc::kMeasurementUuid), NIMBLE_PROPERTY::NOTIFY,
+      rsc::kMaxMeasurementLen);
+  measurement_->setCallbacks(&g_measurement_cb);
+
+  const uint8_t feature[2] = {uint8_t(rsc::kSupportedFeatures & 0xFF),
+                              uint8_t(rsc::kSupportedFeatures >> 8)};
+  rsc_svc->createCharacteristic(NimBLEUUID(rsc::kFeatureUuid),
+                                NIMBLE_PROPERTY::READ, sizeof feature)
+      ->setValue(feature, sizeof feature);
+  rsc_svc->createCharacteristic(NimBLEUUID(rsc::kSensorLocationUuid),
+                                NIMBLE_PROPERTY::READ, 1)
+      ->setValue(&rsc::kLocationInShoe, 1);
+
+  // ---- Device Information ----------------------------------------------------
+  NimBLEService* dis = server->createService(NimBLEUUID(uint16_t(0x180A)));
+  dis->createCharacteristic(NimBLEUUID(uint16_t(0x2A29)), NIMBLE_PROPERTY::READ)
+      ->setValue("SoulStride");
+  dis->createCharacteristic(NimBLEUUID(uint16_t(0x2A24)), NIMBLE_PROPERTY::READ)
+      ->setValue("XIAO-C6 footpod");
+  dis->createCharacteristic(NimBLEUUID(uint16_t(0x2A26)), NIMBLE_PROPERTY::READ)
+      ->setValue(SOULSTRIDE_FW_VERSION);
+
+  startAdvertising();
+#ifdef SOULSTRIDE_FAKE_SPEED
+  log_w("FAKE SPEED build: reporting a constant %.1f km/h",
+        double(SOULSTRIDE_FAKE_SPEED));
+#endif
+  log_i("RSC server: advertising foot pod '%s'", config::kDeviceName);
+}
+
+void RscServer::startAdvertising() {
+  // Everything Garmin needs sits in the primary (legacy) advertising packet:
+  // flags 3 + UUID list 4 + appearance 4 + name 2+len  (31 bytes max).
+  NimBLEAdvertisementData adv;
+  adv.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+  adv.setCompleteServices16({NimBLEUUID(rsc::kServiceUuid)});
+  adv.setAppearance(rsc::kAppearanceInShoe);
+  adv.setName(config::kDeviceName);
+
+  NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
+  advertising->setAdvertisementData(adv);
+  advertising->enableScanResponse(false);
+  if (!advertising->start()) log_e("RSC advertising failed to start");
 }
 
 void RscServer::loop(uint32_t now_ms) {
-  if (now_ms - last_notify_ms_ < config::kRscNotifyIntervalMs) return;
+  if (have_tick_ && now_ms - last_notify_ms_ < config::kRscNotifyIntervalMs)
+    return;
+  const float dt_s =
+      have_tick_ ? float(now_ms - last_notify_ms_) / 1000.0f : 0.0f;
   last_notify_ms_ = now_ms;
-  // TODO(phase1): build and notify the RSC Measurement (see header comment).
+  have_tick_ = true;
+
+  const TreadmillState snap = g_state.snapshot();
+  const bool fresh = snap.connected &&
+                     now_ms - snap.last_update_ms < config::kStaleDataMs;
+
+#ifdef SOULSTRIDE_FAKE_SPEED
+  (void)fresh;
+  const float speed = float(SOULSTRIDE_FAKE_SPEED);
+  distance_.updateFromSpeed(speed, dt_s);
+#else
+  const float speed = (fresh && snap.data.has_speed) ? snap.data.speed_kmh : 0;
+  if (fresh && snap.data.has_distance) {
+    distance_.updateFromTreadmill(snap.data.distance_m);  // preferred
+  } else if (!(snap.features.machine & ftms::kFeatTotalDistance)) {
+    // Only integrate when the treadmill can't count distance itself;
+    // otherwise a gap in its data would be counted twice.
+    distance_.updateFromSpeed(speed, dt_s);
+  }
+#endif
+
+  // Keep notifying (speed 0 when the treadmill is gone) so the watch keeps
+  // the sensor instead of dropping it.
+  if (!subscribed_.load()) return;
+  rsc::Measurement m;
+  m.speed_kmh = speed;
+  m.cadence_spm = g_stride.cadence(speed);
+  m.running = g_stride.running(speed);
+  m.stride_m = g_stride.stride(speed);
+  m.distance_m = distance_.meters();
+  uint8_t buf[rsc::kMaxMeasurementLen];
+  const size_t n = rsc::encodeMeasurement(m, buf);
+  measurement_->notify(buf, n);
 }
 
 }  // namespace soulstride
