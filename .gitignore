@@ -3,3 +3,6 @@
 *.pyc
 __pycache__/
 .DS_Store
+
+# Local test captures (photos, screenshots), kept out of the repo
+2km_logs/
