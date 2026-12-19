@@ -1,0 +1,76 @@
+// SoulStride — Yesoul T3S Plus (FTMS) -> Garmin foot pod bridge, with
+// optional treadmill control. Target: Seeed Studio XIAO ESP32-C6.
+//
+// Data flow:  treadmill --FTMS--> FtmsClient -> g_state -> RscServer --RSC--> watch
+//             (phase 2) web UI -> SafetyGovernor -> FtmsClient control point
+//             (phase 3) FtmsProxy re-exposes FTMS for Zwift / Connect IQ apps
+
+#include <Arduino.h>
+#include <NimBLEDevice.h>
+
+#include "ble/ftms_client.h"
+#include "ble/rsc_server.h"
+#include "config.h"
+#include "safety.h"
+#include "treadmill_state.h"
+
+using namespace soulstride;
+
+namespace {
+
+SafetyGovernor g_safety(config::kSafety);
+
+void setLed(bool on) {
+  digitalWrite(config::kLedPin, (on != config::kLedActiveLow) ? HIGH : LOW);
+}
+
+// LED: fast blink = searching treadmill, slow blink = treadmill OK but no
+// watch, solid = treadmill + watch connected.
+void updateLed(uint32_t now) {
+  const bool tm = g_ftms.connected();
+  const bool watch = g_rsc.watchConnected();
+  if (tm && watch) { setLed(true); return; }
+  const uint32_t period = tm ? 1000 : 200;
+  setLed((now / (period / 2)) % 2 == 0);
+}
+
+void pollConfirmButton(uint32_t now) {
+  static bool last = true;
+  const bool level = digitalRead(config::kConfirmButtonPin);  // pull-up
+  if (last && !level) {
+    g_safety.noteLocalConfirm(now);
+    log_i("Local confirmation noted (remote start allowed for 30 s)");
+  }
+  last = level;
+}
+
+}  // namespace
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(config::kLedPin, OUTPUT);
+  pinMode(config::kConfirmButtonPin, INPUT_PULLUP);
+  setLed(false);
+  log_i("SoulStride %s starting", SOULSTRIDE_FW_VERSION);
+
+  NimBLEDevice::init(config::kDeviceName);
+  // TODO(phase1): NimBLEDevice::setPower(...) tuned once range is tested.
+
+  g_rsc.begin();   // peripheral: advertise foot pod for the watch
+  g_ftms.begin();  // central: find and connect to the treadmill
+}
+
+void loop() {
+  const uint32_t now = millis();
+  g_ftms.loop(now);
+  g_rsc.loop(now);
+  pollConfirmButton(now);
+  updateLed(now);
+
+  if (config::kEnableControl && g_safety.linkLost(now)) {
+    log_w("Control client silent -> pausing belt");
+    g_ftms.pause();
+    g_safety.clearHeartbeat();
+  }
+  delay(10);
+}

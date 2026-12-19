@@ -1,0 +1,12 @@
+{
+  "name": "soulstride-protocol",
+  "version": "0.1.0",
+  "description": "SoulStride: FTMS treadmill parsing, RSC footpod encoding, stride model and safety governor. Pure C++17, no Arduino dependency.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src",
+    "flags": ["-std=gnu++17"]
+  }
+}

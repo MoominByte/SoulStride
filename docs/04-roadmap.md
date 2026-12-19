@@ -1,0 +1,52 @@
+# 04 — Feuille de route
+
+Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (matériel)
+
+## Phase 0 — Reconnaissance (go/no-go)
+- [x] Script `tools/ftms_probe.py` (scan / dump / watch / control)
+- [ ] 👤 `scan` + `dump` → `docs/recon/gatt-dump.json`
+- [ ] 👤 `watch` 60 s avec changements de vitesse et d'inclinaison → `docs/recon/treadmill-data-log.jsonl`
+- [ ] 👤 (si 0x2AD9 présent) `control` → noter les résultats
+- [ ] Remplir `docs/recon/treadmill-profile.md` et reporter dans `src/config.h`
+- [ ] Ajouter dans `test/test_protocol` un test qui décode une **vraie trame** capturée
+
+**Acceptation** : scénario A, B ou C identifié et documenté.
+
+## Phase 1 — Pont en lecture seule (MVP)
+- [x] `lib/protocol` : décodage FTMS, encodage RSC, modèle de foulée, sécurité + 16 tests
+- [ ] Première compilation `xiao_esp32c6` : figer les versions de plateforme et de lib dans `platformio.ini`
+- [ ] `RscServer` : GATT RSC + Device Information, advertising (checklist dans `rsc_server.cpp`)
+- [ ] 👤 Appairage montre avec une vitesse **simulée** (constante de 10 km/h derrière un `#define SOULSTRIDE_FAKE_SPEED`)
+- [ ] `FtmsClient` : scan → connexion → lecture des caractéristiques → notify 0x2ACD → `g_state`
+- [ ] Fusion des notifications partielles (bit More Data)
+- [ ] Reconnexion avec backoff + watchdog 5 s
+- [ ] `RscServer::loop` branché sur `g_state` + `StrideModel` + `DistanceTracker`
+- [ ] LED d'état
+- [ ] 👤 Test réel de 20 min : distance montre vs console
+
+**Acceptation** :
+- la montre affiche la vitesse du tapis avec moins de 2 s de latence ;
+- écart de distance montre/console **< 1 %** sur 3 km ;
+- reconnexion automatique après coupure du tapis ou de l'ESP32, sans ré-appairer la montre.
+
+## Phase 2 — Contrôle bidirectionnel (seulement dans le scénario A)
+- [ ] `FtmsClient` : indication 0x2AD9, Request Control, file de commandes avec attente de réponse (timeout 3 s)
+- [ ] Wi-Fi : point d'accès « SoulStride-setup » au premier démarrage, puis mode station (identifiants en NVS)
+- [ ] `WebUi` : page mobile (WebSocket) avec vitesse +/−, inclinaison +/−, start/pause/stop, presets, état en direct
+- [ ] Heartbeat WebSocket → `SafetyGovernor::heartbeat`, pause si silence > 5 s
+- [ ] Confirmation locale (bouton BOOT) pour autoriser start
+- [ ] Séances d'intervalles simples (JSON : liste de {durée, vitesse, inclinaison})
+- [ ] Tests natifs : file de commandes et lecteur d'intervalles (logique dans `lib/protocol`)
+
+**Acceptation** : toute commande hors limites est clampée, la perte du téléphone met le tapis en pause en moins de 6 s, et aucun start n'est possible sans appui sur le bouton.
+
+## Phase 3 — Intégrations
+- [ ] `FtmsProxy` : serveur FTMS 0x1826 qui relaie Treadmill Data et transmet le Control Point via `SafetyGovernor`
+- [ ] 👤 Tester Zwift et une app Connect IQ FTMS via le proxy
+- [ ] MQTT + autodiscovery Home Assistant (capteurs + `number`/`button` pour le contrôle)
+- [ ] OTA (ArduinoOTA ou mise à jour par la page web)
+
+## Phase 4 — Optionnel
+- [ ] Data field Connect IQ « SoulStride » : lit le proxy FTMS et écrit l'inclinaison et le dénivelé dans le FIT
+- [ ] Contrôle depuis les boutons de la montre
+- [ ] Boîtier 3D (XIAO + bouton + LED visible), fixation sur la console
