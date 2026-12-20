@@ -20,6 +20,7 @@
 #include "../config.h"
 #include "../workout_runner.h"
 #include "command.h"
+#include "mqtt_bridge.h"
 #include "ota_web.h"
 #include "wifi_manager.h"
 #include "workout.h"
@@ -113,6 +114,12 @@ const char kSetupHtml[] PROGMEM = R"HTML(<!doctype html><html lang="fr"><head><m
 <body><h2>Wi-Fi SoulStride</h2><form method="post" action="/setup">
 <label>Réseau (SSID)<input name="ssid" maxlength="32" required></label>
 <label>Mot de passe<input name="pass" type="password" maxlength="64"></label>
+<button type="submit">Enregistrer et redémarrer</button></form>
+<h2>MQTT (Home Assistant)</h2><form method="post" action="/mqtt">
+<label>Broker (IP ou nom, vide = désactivé)<input name="host" maxlength="63" placeholder="192.168.0.10"></label>
+<label>Port<input name="port" inputmode="numeric" maxlength="5" placeholder="1883"></label>
+<label>Utilisateur<input name="user" maxlength="63"></label>
+<label>Mot de passe<input name="pass" type="password" maxlength="63"></label>
 <button type="submit">Enregistrer et redémarrer</button></form>
 <p><a href="/" style="color:#8ab4f8">Retour</a></p></body></html>)HTML";
 
@@ -237,6 +244,21 @@ void WebUi::begin() {
             "<meta charset=utf-8><body style='font-family:sans-serif'>"
             "Enregistré. SoulStride redémarre et rejoint le réseau. "
             "Ensuite : <b>http://soulstride.local</b></body>");
+  });
+  g_server.on("/mqtt", HTTP_POST, [](AsyncWebServerRequest* r) {
+    auto val = [r](const char* k) -> String {
+      const AsyncWebParameter* p = r->getParam(k, true);
+      return p ? p->value() : String();
+    };
+    const String host = val("host"), port = val("port"), user = val("user"), pass = val("pass");
+    if (!g_mqtt.saveConfig(host.c_str(), port.c_str(), user.c_str(), pass.c_str())) {
+      r->send(400, "text/plain; charset=utf-8", "Réglages MQTT invalides");
+      return;
+    }
+    g_wifi.restartSoon();
+    r->send(200, "text/html; charset=utf-8",
+            "<meta charset=utf-8><body style='font-family:sans-serif'>"
+            "MQTT enregistré. SoulStride redémarre et se connecte au broker.</body>");
   });
   g_ota.begin(g_server);
   g_server.onNotFound([](AsyncWebServerRequest* r) { r->redirect("/"); });

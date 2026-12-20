@@ -7,6 +7,7 @@
 #include "command.h"
 #include "control.h"
 #include "ftms.h"
+#include "ha_mqtt.h"
 #include "ota.h"
 #include "rsc.h"
 #include "safety.h"
@@ -937,6 +938,69 @@ void test_rollback_check() {
   TEST_ASSERT_EQUAL(int(V::RollBack), int(rc.check(RollbackCheck::kGiveUpAfterMs, false)));
 }
 
+// ---- Home Assistant MQTT ------------------------------------------------------
+const ha::DeviceInfo kDev = {"soulstride_a1b2c3", "SoulStride", "0.3.0", "soulstride"};
+
+void test_ha_discovery_topics_and_payload() {
+  char t[96], p[768];
+  TEST_ASSERT_GREATER_THAN(0, ha::discoveryTopic(ha::Entity::Speed, kDev, t, sizeof t));
+  TEST_ASSERT_EQUAL_STRING("homeassistant/sensor/soulstride_a1b2c3/speed/config", t);
+  TEST_ASSERT_GREATER_THAN(0, ha::discoveryTopic(ha::Entity::Running, kDev, t, sizeof t));
+  TEST_ASSERT_EQUAL_STRING("homeassistant/binary_sensor/soulstride_a1b2c3/running/config", t);
+  for (size_t i = 0; i < ha::kEntityCount; ++i)
+    TEST_ASSERT_GREATER_THAN(0, ha::discoveryPayload(ha::Entity(i), kDev, p, sizeof p));
+  ha::discoveryPayload(ha::Entity::Speed, kDev, p, sizeof p);
+  TEST_ASSERT_NOT_NULL(std::strstr(p, "\"unique_id\":\"soulstride_a1b2c3_speed\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(p, "\"state_topic\":\"soulstride/state\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(p, "\"unit_of_measurement\":\"km/h\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(p, "\"availability_topic\":\"soulstride/status\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(p, "\"sw_version\":\"0.3.0\""));
+  ha::discoveryPayload(ha::Entity::Running, kDev, p, sizeof p);
+  TEST_ASSERT_NULL(std::strstr(p, "unit_of_measurement"));
+  TEST_ASSERT_NOT_NULL(std::strstr(p, "\"device_class\":\"running\""));
+  TEST_ASSERT_EQUAL(0, ha::discoveryTopic(ha::Entity::Count, kDev, t, sizeof t));
+}
+
+void test_ha_too_small_buffer_writes_nothing_usable() {
+  char p[64];
+  TEST_ASSERT_EQUAL(0, ha::discoveryPayload(ha::Entity::Speed, kDev, p, sizeof p));
+  ha::Snapshot s;
+  char tiny[10];
+  TEST_ASSERT_EQUAL(0, ha::statePayload(s, tiny, sizeof tiny));
+}
+
+void test_ha_state_payload() {
+  ha::Snapshot s;
+  s.treadmill = true; s.running = true; s.speed_kmh = 8.5f; s.incline_pct = 2.0f;
+  s.distance_m = 1234; s.elapsed_s = 600;
+  char p[160];
+  TEST_ASSERT_GREATER_THAN(0, ha::statePayload(s, p, sizeof p));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"spd\":8.50,\"inc\":2.0,\"dist\":1234,\"el\":600,\"run\":\"ON\",\"tm\":\"ON\",\"watch\":\"OFF\"}", p);
+}
+
+void test_ha_pacer() {
+  ha::PublishPacer pc;
+  ha::Snapshot s;
+  TEST_ASSERT_TRUE(pc.due(0, s));  // first publish
+  pc.published(0, s);
+  TEST_ASSERT_FALSE(pc.due(29999, s));  // idle: every 30 s
+  TEST_ASSERT_TRUE(pc.due(30000, s));
+  s.treadmill = true;
+  TEST_ASSERT_TRUE(pc.due(100, s));  // flag flip: at once
+  pc.published(100, s);
+  s.running = true; s.speed_kmh = 6.0f;
+  TEST_ASSERT_TRUE(pc.due(200, s));
+  pc.published(200, s);
+  TEST_ASSERT_FALSE(pc.due(1199, s));  // running: every second
+  TEST_ASSERT_TRUE(pc.due(1200, s));
+  s.speed_kmh = 6.1f;
+  TEST_ASSERT_TRUE(pc.due(300, s));  // speed change: at once
+  pc.published(300, s);
+  pc.reset();
+  TEST_ASSERT_TRUE(pc.due(301, s));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -995,5 +1059,9 @@ int main(int, char**) {
   RUN_TEST(test_ota_reboot_waits_for_delay_and_stopped_belt);
   RUN_TEST(test_ota_stalled_upload_times_out);
   RUN_TEST(test_rollback_check);
+  RUN_TEST(test_ha_discovery_topics_and_payload);
+  RUN_TEST(test_ha_too_small_buffer_writes_nothing_usable);
+  RUN_TEST(test_ha_state_payload);
+  RUN_TEST(test_ha_pacer);
   return UNITY_END();
 }

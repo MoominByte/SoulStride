@@ -47,7 +47,9 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [x] `FtmsProxy` : serveur FTMS 0x1826 qui relaie Treadmill Data et transmet le Control Point via `SafetyGovernor`. Env `xiao_esp32c6_control`. **Essai du 2026-12-19 :** `scan` montre SoulStride avec FTMS. `dump` montre le service complet (1–14 km/h par 0,1 ; 0–10 % par 1). `watch` donne 60 enregistrements en 60 s qui suivent le tapis ; kcal/h et kcal/min valent « non disponible », comme sur le tapis. La montre reçoit le footpod pendant ce temps. Control Point via `ftms_probe.py control` (fait par l'utilisateur) : Start sans BOOT refusé (05) ; vitesse 2 km/h, inclinaison 1 % puis 0 %, Pause et Stop appliqués sur le tapis. Courroie lancée depuis la page web, puis app coupée par Ctrl+C : le tapis se met en pause tout seul en quelques secondes. **Proxy validé.** Captures : `docs/recon/soulstride-proxy-*`
 - [x] 👤 Zwift (2026-12-19) : voit « SoulStride », les km/h et les spm suivent le tapis, pendant que la montre Garmin reçoit le footpod en activité tapis
 - [ ] 👤 Tester une app Connect IQ FTMS via le proxy
-- [ ] MQTT + autodiscovery Home Assistant (capteurs + `number`/`button` pour le contrôle) — reporté après la phase 4
+- [x] MQTT + découverte Home Assistant, **lecture seule** (vitesse, inclinaison, distance, temps, courroie en marche, tapis et montre connectés). esp-mqtt (ESP-IDF), broker réglé sur `/setup`. Codé et compilé, procédure et exemples (ventilateur, éclairage) dans `docs/09-mqtt-home-assistant.md`
+- [ ] 👤 Essai MQTT avec Home Assistant
+- [ ] Contrôle depuis Home Assistant (`number`/`button`) : pas prévu pour l'instant (sécurité : BOOT pour Start, pause si le client se tait)
 - [x] OTA par la page web (`/update`, versions Wi-Fi) : BOOT + courroie arrêtée, retour automatique à l'ancienne version si la nouvelle n'a pas de réseau. Env `xiao_esp32c6_control_ota` pour envoyer depuis le PC. Codé et compilé, procédure dans `docs/08-ota.md`
 - [ ] 👤 Essai OTA (`docs/08-ota.md`, étapes 1 à 5)
 

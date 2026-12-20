@@ -53,7 +53,7 @@ void WifiManager::startAp() {
 void WifiManager::loop(uint32_t now_ms) {
   const uint32_t restart_at = restart_at_ms_.load();
   if (restart_at && int32_t(now_ms - restart_at) >= 0) {
-    log_i("Wi-Fi: restarting with new credentials");
+    log_i("Wi-Fi: restarting with new settings");
     ESP.restart();
   }
   if (!have_creds_) return;
@@ -89,6 +89,10 @@ void WifiManager::saveAndRestart(const char* ssid, const char* pass) {
   prefs.putString("ssid", ssid);
   prefs.putString("pass", pass);
   prefs.end();
+  restartSoon();
+}
+
+void WifiManager::restartSoon() {
   const uint32_t at = millis() + 1500;  // let the HTTP answer go out first
   restart_at_ms_.store(at ? at : 1);
 }
