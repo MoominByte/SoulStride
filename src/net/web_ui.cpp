@@ -20,6 +20,7 @@
 #include "../config.h"
 #include "../workout_runner.h"
 #include "command.h"
+#include "ota_web.h"
 #include "wifi_manager.h"
 #include "workout.h"
 
@@ -70,7 +71,7 @@ a{color:#8ab4f8}
 <div class="row"><button onclick="wload()">Charger</button><button class="start" onclick="send('wstart')">Démarrer la séance</button></div>
 <div class="row3"><button class="pause" onclick="send('wpause')">Pause séance</button><button onclick="send('wresume')">Reprendre</button><button class="stop" onclick="send('wstop')">Arrêter séance</button></div>
 <p class="lbl">La séance ne démarre jamais la courroie : BOOT + Start d'abord. Si la courroie s'arrête, la séance se met en pause ; « Reprendre » la relance, courroie en marche. Garde l'écran allumé : sans signal du téléphone pendant 5 s, le tapis se met en pause.</p>
-<p class="lbl">Start : appuie d'abord sur le bouton BOOT du boîtier (30 s). Si cette page se tait plus de 5 s pendant que tu commandes le tapis, il se met en pause.<br><a href="/setup">Réglages Wi-Fi</a></p>
+<p class="lbl">Start : appuie d'abord sur le bouton BOOT du boîtier (30 s). Si cette page se tait plus de 5 s pendant que tu commandes le tapis, il se met en pause.<br><a href="/setup">Réglages Wi-Fi</a> · <a href="/update">Mise à jour</a></p>
 <script>
 let ws,st={},tgt=null,tgtInc=null,hb;
 const $=id=>document.getElementById(id);
@@ -237,6 +238,7 @@ void WebUi::begin() {
             "Enregistré. SoulStride redémarre et rejoint le réseau. "
             "Ensuite : <b>http://soulstride.local</b></body>");
   });
+  g_ota.begin(g_server);
   g_server.onNotFound([](AsyncWebServerRequest* r) { r->redirect("/"); });
   g_server.begin();
   log_i("Web UI started on port 80");

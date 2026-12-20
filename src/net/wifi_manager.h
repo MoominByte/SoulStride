@@ -14,6 +14,8 @@ class WifiManager {
   // Saves credentials to NVS and restarts the board shortly after.
   void saveAndRestart(const char* ssid, const char* pass);
   bool apActive() const { return ap_; }
+  // Station connected or setup AP up: the web UI (and OTA) is reachable.
+  bool networkUp() const { return sta_up_ || ap_; }
 
  private:
   void startAp();

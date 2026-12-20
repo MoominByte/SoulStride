@@ -3,9 +3,13 @@
 #include <Arduino.h>
 
 #include "app.h"
+#include "config.h"
 #include "ble/ftms_client.h"
 #include "treadmill_state.h"
 #include "workout_runner.h"
+#if SOULSTRIDE_ENABLE_WIFI
+#include "net/ota_web.h"
+#endif
 
 namespace soulstride {
 
@@ -64,6 +68,9 @@ const char* applyCommand(const Command& c, uint32_t now_ms) {
       g_ftms.setTargetIncline(c.value);
       return nullptr;
     case CommandKind::Start:
+#if SOULSTRIDE_ENABLE_WIFI
+      if (g_ota.startBlocked()) return refuse("Mise à jour en cours : Start refusé");
+#endif
       if (!g_safety.startAllowed(now_ms))
         return refuse("Appuie sur BOOT puis Start dans les 30 s");
       if (!g_ftms.start(now_ms)) return refuse("Start refusé");
