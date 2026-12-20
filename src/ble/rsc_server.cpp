@@ -181,19 +181,25 @@ void RscServer::onDisconnect(uint16_t conn_handle) {
 }
 
 bool RscServer::setAdvertisingIncline(int16_t incline_tenths) {
-  // Everything Garmin needs sits in the primary (legacy) advertising packet:
-  // flags 3 + UUID list 4 + appearance 4 + name 2+len + incline 6 (29 bytes).
-  // With the FTMS proxy: + 2 bytes for 0x1826 in the UUID list (31 bytes),
-  // and the FTMS service data (flags + treadmill type) in the scan response.
-  static const uint16_t kUuids[] = {rsc::kServiceUuid, ftms::kServiceUuid};
-  broadcast::AdvFields f;
-  f.uuids16 = kUuids;
-  f.uuid_count = config::kEnableFtmsProxy ? 2 : 1;
-  f.appearance = rsc::kAppearanceInShoe;
-  f.name = config::kDeviceName;
-  f.incline_tenths = incline_tenths;
   uint8_t raw[broadcast::kMaxAdvLen];
-  const size_t n = broadcast::buildAdvertisement(f, raw);
+  size_t n;
+  if (beacon_mode_ && !config::kEnableFtmsProxy) {
+    // Watch connected: only the incline, from the random address.
+    n = broadcast::buildBeacon(incline_tenths, raw);
+  } else {
+    // Everything Garmin needs sits in the primary (legacy) advertising
+    // packet: flags 3 + UUID list 4 + appearance 4 + name 2+len + incline 6
+    // (29 bytes). With the FTMS proxy: + 2 bytes for 0x1826 in the UUID list
+    // (31 bytes), and the FTMS service data in the scan response.
+    static const uint16_t kUuids[] = {rsc::kServiceUuid, ftms::kServiceUuid};
+    broadcast::AdvFields f;
+    f.uuids16 = kUuids;
+    f.uuid_count = config::kEnableFtmsProxy ? 2 : 1;
+    f.appearance = rsc::kAppearanceInShoe;
+    f.name = config::kDeviceName;
+    f.incline_tenths = incline_tenths;
+    n = broadcast::buildAdvertisement(f, raw);
+  }
   if (n == 0) {
     log_e("Advertising payload too long");
     return false;
@@ -210,7 +216,6 @@ bool RscServer::setAdvertisingIncline(int16_t incline_tenths) {
 
 void RscServer::startAdvertising() {
   NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
-  setAdvertisingIncline(broadcast::kInclineUnavailable);
   if (config::kEnableFtmsProxy) {
     // FTMS service data: Flags (bit 0 = machine available), Fitness Machine
     // Type (bit 0 = treadmill).
@@ -218,16 +223,52 @@ void RscServer::startAdvertising() {
     NimBLEAdvertisementData scan;
     scan.setServiceData(NimBLEUUID(ftms::kServiceUuid), ftms_sd, sizeof ftms_sd);
     advertising->setScanResponseData(scan);
-    advertising->enableScanResponse(true);
-  } else {
-    advertising->enableScanResponse(false);
   }
-  if (!advertising->start()) log_e("Advertising failed to start");
+  applyAdvertisingMode(false);
   log_i("Advertising '%s' (%s)", config::kDeviceName,
         config::kEnableFtmsProxy ? "foot pod + FTMS proxy" : "foot pod");
 }
 
+void RscServer::applyAdvertisingMode(bool beacon) {
+  // The watch hides adverts from a sensor it has bonded, so once it is
+  // connected the incline goes out from a random static address (the
+  // Connect IQ field reads it there). The public address comes back as soon
+  // as the watch leaves, so it can reconnect to its foot pod.
+  NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
+  advertising->stop();
+  beacon_mode_ = beacon;
+  if (beacon) {
+    uint8_t rnd[6];
+    broadcast::randomStaticFrom(NimBLEDevice::getAddress().getBase()->val, rnd);
+    if (!NimBLEDevice::setOwnAddr(rnd) ||
+        !NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM)) {
+      log_e("Random address refused: incline beacon off");
+      beacon_mode_ = false;
+      NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
+    }
+  } else {
+    NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
+  }
+  // With the proxy the adverts stay connectable (an FTMS app may join);
+  // otherwise the beacon is non-connectable and has no scan response.
+  const bool connectable = !beacon_mode_ || config::kEnableFtmsProxy;
+  advertising->setConnectableMode(connectable ? BLE_GAP_CONN_MODE_UND
+                                              : BLE_GAP_CONN_MODE_NON);
+  advertising->enableScanResponse(config::kEnableFtmsProxy);
+  setAdvertisingIncline(adv_incline_);
+  // Connectable adverts need a free slot (treadmill + watch + app = 3).
+  if (!connectable || NimBLEDevice::getServer()->getConnectedCount() < 2) {
+    if (!advertising->start()) log_e("Advertising failed to start");
+  }
+  log_i("Advertising from the %s address%s", beacon_mode_ ? "random" : "public",
+        beacon_mode_ ? " (incline beacon for Connect IQ)" : "");
+}
+
 void RscServer::loop(uint32_t now_ms) {
+  // Advertising follows the watch (set from the NimBLE callbacks).
+  const bool watch = watch_conn_.load() != kNoConn;
+  if (watch != beacon_mode_) applyAdvertisingMode(watch);
+
   if (have_tick_ && now_ms - last_notify_ms_ < config::kRscNotifyIntervalMs)
     return;
   const float dt_s =

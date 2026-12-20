@@ -37,4 +37,15 @@ struct AdvFields {
 // would not fit in kMaxAdvLen bytes. No allocation.
 size_t buildAdvertisement(const AdvFields& f, uint8_t* out);
 
+// Once the watch is connected it hides every advert from SoulStride's own
+// (bonded) address from Connect IQ. The incline then goes out from a second,
+// random static address in a non-connectable advert holding only the
+// manufacturer data entry. Returns its length (kBeaconLen).
+constexpr size_t kBeaconLen = 6;
+size_t buildBeacon(int16_t incline_tenths, uint8_t* out);
+
+// A random static address (two top bits set) derived from the public one, so
+// it stays the same across reboots. Both little-endian, as NimBLE stores them.
+void randomStaticFrom(const uint8_t public_addr[6], uint8_t out[6]);
+
 }  // namespace broadcast

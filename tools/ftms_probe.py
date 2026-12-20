@@ -130,9 +130,10 @@ async def cmd_adv(a: argparse.Namespace) -> None:
             return
         raw = struct.unpack_from("<h", payload, 0)[0]
         text = "unknown" if raw == 0x7FFF else f"{raw / 10:.1f} %"
-        if text != last:
+        key = (dev.address, text)
+        if key != last:
             print(f"{dt.datetime.now():%H:%M:%S}  {dev.address}  incline {text}")
-            last = text
+            last = key
 
     async with BleakScanner(on_adv):
         await asyncio.sleep(a.seconds)

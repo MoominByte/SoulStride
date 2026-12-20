@@ -34,10 +34,14 @@ class RscServer {
   std::atomic<uint16_t> watch_conn_{kNoConn};
   // Rebuilds the primary advertising packet with this incline (0.1 %).
   bool setAdvertisingIncline(int16_t incline_tenths);
+  // Public connectable adverts (watch away) or the random-address incline
+  // beacon (watch connected). Called from loop() only.
+  void applyAdvertisingMode(bool beacon);
 
   NimBLECharacteristic* measurement_ = nullptr;
   NimBLEAdvertisementData adv_data_;
   int16_t adv_incline_ = broadcast::kInclineUnavailable;
+  bool beacon_mode_ = false;
   DistanceTracker distance_;
   uint32_t last_notify_ms_ = 0;
   bool have_tick_ = false;

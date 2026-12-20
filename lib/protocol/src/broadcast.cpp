@@ -44,7 +44,13 @@ size_t buildAdvertisement(const AdvFields& f, uint8_t* out) {
     std::memcpy(out + n, f.name, name_len);
     n += name_len;
   }
-  const uint16_t inc = uint16_t(f.incline_tenths);
+  n += buildBeacon(f.incline_tenths, out + n);
+  return n;
+}
+
+size_t buildBeacon(int16_t incline_tenths, uint8_t* out) {
+  size_t n = 0;
+  const uint16_t inc = uint16_t(incline_tenths);
   out[n++] = 5;
   out[n++] = 0xFF;  // manufacturer specific data
   out[n++] = uint8_t(kCompanyId & 0xFF);
@@ -52,6 +58,12 @@ size_t buildAdvertisement(const AdvFields& f, uint8_t* out) {
   out[n++] = uint8_t(inc & 0xFF);
   out[n++] = uint8_t(inc >> 8);
   return n;
+}
+
+void randomStaticFrom(const uint8_t public_addr[6], uint8_t out[6]) {
+  static const uint8_t kMix[6] = {0x5A, 0xA5, 0x3C, 0xC3, 0x69, 0x96};
+  for (int i = 0; i < 6; ++i) out[i] = uint8_t(public_addr[i] ^ kMix[i]);
+  out[5] |= 0xC0;  // random static: two most significant bits set
 }
 
 }  // namespace broadcast

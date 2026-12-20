@@ -863,6 +863,21 @@ void test_broadcast_adv_too_long_is_refused() {
   TEST_ASSERT_EQUAL_size_t(0, broadcast::buildAdvertisement(f, buf));
 }
 
+void test_broadcast_beacon_and_random_address() {
+  uint8_t buf[broadcast::kBeaconLen];
+  TEST_ASSERT_EQUAL_size_t(broadcast::kBeaconLen, broadcast::buildBeacon(-20, buf));
+  const uint8_t want[] = {5, 0xFF, 0xFF, 0xFF, 0xEC, 0xFF};  // -2.0 %
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(want, buf, sizeof want);
+
+  const uint8_t pub[6] = {0xF6, 0x92, 0x7F, 0xE0, 0x88, 0x98};
+  uint8_t a[6], b[6];
+  broadcast::randomStaticFrom(pub, a);
+  broadcast::randomStaticFrom(pub, b);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(a, b, 6);           // stable
+  TEST_ASSERT_EQUAL_UINT8(0xC0, a[5] & 0xC0);       // random static
+  TEST_ASSERT_FALSE(a[0] == pub[0] && a[1] == pub[1]);  // differs
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -915,5 +930,6 @@ int main(int, char**) {
   RUN_TEST(test_broadcast_incline_tenths);
   RUN_TEST(test_broadcast_adv_footpod_and_proxy_fit);
   RUN_TEST(test_broadcast_adv_too_long_is_refused);
+  RUN_TEST(test_broadcast_beacon_and_random_address);
   return UNITY_END();
 }

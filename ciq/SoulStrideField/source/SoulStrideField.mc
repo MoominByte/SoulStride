@@ -72,7 +72,13 @@ class SoulStrideField extends WatchUi.SimpleDataField {
         _lapGainField.setData(_lapGainM);
 
         if (incline == null) {
-            return "--";
+            // Diagnostics until the first incline: error, or
+            // results/named SoulStride/found via API/found via raw data.
+            var s = _scanner;
+            if (s.error != null) {
+                return "E " + s.error;
+            }
+            return s.results + "/" + s.named + "/" + s.viaApi + "/" + s.viaRaw;
         }
         return incline.format("%.1f") + " %";
     }
