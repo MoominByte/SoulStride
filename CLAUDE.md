@@ -60,6 +60,7 @@ Tapis ──FTMS notify 0x2ACD──► FtmsClient (central) ──► g_state (
 - Garmin peut « ajouter le capteur puis refuser de s'y connecter » avec une émulation RSC sur ESP32 (« device may not be in pairing mode »). **Résolu** en acceptant le bonding « just works » (`config::kRscBonding`) et en réglant l'apparence GAP 0x2A01 sur footpod. Ne retire pas ces réglages. Sur la montre, la vitesse n'apparaît qu'en activité Tapis de course (intérieur).
 - Le tapis n'accepte probablement **qu'un client BLE**. L'app Yesoul et SoulStride ne peuvent pas être connectés en même temps.
 - L'indication sur 0x2AD9 doit être activée **avant** d'écrire dessus. Il faut aussi envoyer `Request Control (0x00)` en premier.
+- La montre Garmin **cache aux apps Connect IQ les annonces d'un capteur qu'elle a appairé**. Le champ Connect IQ (`ciq/SoulStrideField`) lit donc l'inclinaison dans une annonce émise depuis une adresse aléatoire fixe pendant que la montre est connectée (`RscServer::applyAdvertisingMode`, `lib/protocol/src/broadcast.h`). Garde l'adresse publique quand la montre n'est pas connectée, sinon elle ne retrouve plus son footpod.
 - XIAO ESP32-C6 : LED utilisateur sur GPIO15 (active à l'état bas). Vérifie sur le wiki Seeed si le comportement diffère.
 
 ## Références

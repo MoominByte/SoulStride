@@ -47,10 +47,11 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [x] `FtmsProxy` : serveur FTMS 0x1826 qui relaie Treadmill Data et transmet le Control Point via `SafetyGovernor`. Env `xiao_esp32c6_control`. **Essai du 2026-12-19 :** `scan` montre SoulStride avec FTMS. `dump` montre le service complet (1–14 km/h par 0,1 ; 0–10 % par 1). `watch` donne 60 enregistrements en 60 s qui suivent le tapis ; kcal/h et kcal/min valent « non disponible », comme sur le tapis. La montre reçoit le footpod pendant ce temps. Control Point via `ftms_probe.py control` (fait par l'utilisateur) : Start sans BOOT refusé (05) ; vitesse 2 km/h, inclinaison 1 % puis 0 %, Pause et Stop appliqués sur le tapis. Courroie lancée depuis la page web, puis app coupée par Ctrl+C : le tapis se met en pause tout seul en quelques secondes. **Proxy validé.** Captures : `docs/recon/soulstride-proxy-*`
 - [x] 👤 Zwift (2026-12-19) : voit « SoulStride », les km/h et les spm suivent le tapis, pendant que la montre Garmin reçoit le footpod en activité tapis
 - [ ] 👤 Tester une app Connect IQ FTMS via le proxy
-- [ ] MQTT + autodiscovery Home Assistant (capteurs + `number`/`button` pour le contrôle)
+- [ ] MQTT + autodiscovery Home Assistant (capteurs + `number`/`button` pour le contrôle) — reporté après la phase 4
 - [ ] OTA (ArduinoOTA ou mise à jour par la page web)
 
 ## Phase 4 — Optionnel
-- [ ] Data field Connect IQ « SoulStride » : lit le proxy FTMS et écrit l'inclinaison et le dénivelé dans le FIT
-- [ ] Contrôle depuis les boutons de la montre
+- [x] Diffusion de l'inclinaison dans les annonces BLE (donnée fabricant 0xFFFF), toutes versions du firmware. À vérifier : `ftms_probe.py adv`
+- [x] Champ Connect IQ « SoulStride Pente » (`ciq/SoulStrideField`, epix Pro 51 mm) : écoute les annonces sans connexion (la montre a déjà appairé SoulStride comme footpod), affiche la pente, enregistre pente + « D+ tapis » dans le FIT. **Essai du 2026-12-19 :** la montre cache au champ les annonces du capteur qu'elle a appairé (scan : 230 annonces, aucune de SoulStride). Corrigé en diffusant l'inclinaison depuis une adresse aléatoire fixe pendant que la montre est connectée : **le champ affiche la bonne pente (2 %)**.
+- [ ] 👤 Course avec le champ : footpod toujours connecté, pente affichée, graphique et D+ visibles dans Garmin Connect- [ ] Contrôle depuis les boutons de la montre
 - [ ] Boîtier 3D (XIAO + bouton + LED visible), fixation sur la console

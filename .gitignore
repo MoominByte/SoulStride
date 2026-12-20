@@ -8,3 +8,8 @@ __pycache__/
 *km_logs/
 # Serial monitor logs (pio device monitor -f log2file)
 logs/
+
+# Connect IQ developer signing key: private, never commit
+developer_key
+*.der
+ciq/*/bin/

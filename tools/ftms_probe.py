@@ -8,6 +8,7 @@ Runs on a laptop with Bluetooth (macOS / Linux / Windows) using `bleak`.
     python tools/ftms_probe.py dump  <ADDRESS>      # all services/characteristics -> JSON
     python tools/ftms_probe.py watch <ADDRESS> 30   # decode Treadmill Data for 30 s
     python tools/ftms_probe.py control <ADDRESS>    # INTERACTIVE control test (belt moves!)
+    python tools/ftms_probe.py adv 30               # incline broadcast by SoulStride (read-only)
 
 Close the Yesoul app first: the treadmill usually accepts only one BLE client.
 Output of `dump` and `watch` goes to docs/recon/ so it can be committed.
@@ -115,6 +116,27 @@ async def cmd_scan(_: argparse.Namespace) -> None:
         mark = "  <== FTMS" if ftms else ""
         print(f"{addr}  rssi={adv.rssi:>4}  name={dev.name or adv.local_name!r}  "
               f"uuids={adv.service_uuids}{mark}")
+
+
+async def cmd_adv(a: argparse.Namespace) -> None:
+    """Prints the incline SoulStride broadcasts in its adverts (phase 4)."""
+    print(f"Listening to SoulStride adverts {a.seconds} s…")
+    last = None
+
+    def on_adv(dev, adv) -> None:
+        nonlocal last
+        payload = adv.manufacturer_data.get(0xFFFF)
+        if payload is None or len(payload) < 2:
+            return
+        raw = struct.unpack_from("<h", payload, 0)[0]
+        text = "unknown" if raw == 0x7FFF else f"{raw / 10:.1f} %"
+        key = (dev.address, text)
+        if key != last:
+            print(f"{dt.datetime.now():%H:%M:%S}  {dev.address}  incline {text}")
+            last = key
+
+    async with BleakScanner(on_adv):
+        await asyncio.sleep(a.seconds)
 
 
 async def cmd_dump(a: argparse.Namespace) -> None:
@@ -242,9 +264,10 @@ def main() -> None:
     w.add_argument("seconds", type=int, nargs="?", default=30)
     w.add_argument("--pace-u16", action="store_true")
     c = sub.add_parser("control"); c.add_argument("address")
+    v = sub.add_parser("adv"); v.add_argument("seconds", type=int, nargs="?", default=30)
     a = p.parse_args()
     asyncio.run({"scan": cmd_scan, "dump": cmd_dump, "watch": cmd_watch,
-                 "control": cmd_control}[a.cmd](a))
+                 "control": cmd_control, "adv": cmd_adv}[a.cmd](a))
 
 
 if __name__ == "__main__":

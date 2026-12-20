@@ -1,0 +1,9 @@
+<fitContributions>
+    <fitField id="0" displayInChart="true" sortOrder="0" precision="1"
+        chartTitle="@Strings.InclineName" dataLabel="@Strings.InclineName"
+        unitLabel="@Strings.UnitPct" fillColor="#2E7D32" />
+    <fitField id="1" displayInActivitySummary="true" sortOrder="1" precision="0"
+        dataLabel="@Strings.GainName" unitLabel="@Strings.UnitM" />
+    <fitField id="2" displayInActivityLaps="true" sortOrder="2" precision="0"
+        dataLabel="@Strings.GainName" unitLabel="@Strings.UnitM" />
+</fitContributions>
