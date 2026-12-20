@@ -18,7 +18,7 @@ Une fois le boîtier fermé, SoulStride se met à jour par le Wi-Fi, sans câble
    ```
    Si `soulstride.local` ne répond pas, ajoute `--upload-port 192.168.x.y`.
    Astuce : compile d'abord avec `pio run -e xiao_esp32c6_control_ota`, puis appuie sur BOOT, puis lance l'upload. La compilation dépasse souvent 60 s.
-3. curl affiche « Mise à jour reçue… ». SoulStride redémarre au bout de quelques secondes.
+3. curl demande d'abord à SoulStride s'il accepte la mise à jour (`/update/ready`). S'il refuse, la commande s'arrête tout de suite avec la raison (BOOT, courroie), sans envoyer le fichier. Sinon curl envoie le firmware et affiche « Mise à jour reçue… ». SoulStride redémarre au bout de quelques secondes.
 
 **Depuis le téléphone ou le navigateur :** http://soulstride.local/update (lien « Mise à jour » en bas de la page principale). Choisis `firmware.bin` (dans `.pio/build/xiao_esp32c6_control/`), appuie sur BOOT, puis sur Envoyer.
 
@@ -27,7 +27,7 @@ La page affiche la version et la partition en cours (`app0` ou `app1`) : elle ch
 ## Essai (à faire une fois)
 1. **Premier flash par USB** de la version 0.2.0 : `pio run -e xiao_esp32c6_control -t upload`, puis `pio device monitor`.
 2. http://soulstride.local/update affiche **0.2.0, partition app0**.
-3. **Refus sans BOOT :** envoie la mise à jour sans appuyer sur BOOT → « Appuie sur BOOT… » (HTTP 403), rien ne change.
+3. **Refus sans BOOT :** envoie la mise à jour sans appuyer sur BOOT → « Appuie sur BOOT… » (HTTP 403), rien ne change. ✅ 2026-12-20 : la page `/update` affiche 0.2.0 / app0 ; envoi direct refusé (403) ; `/update/ready` refuse en 0,6 s ; `pio run -e xiao_esp32c6_control_ota -t upload` s'arrête sur le refus sans envoyer le fichier.
 4. **Mise à jour réelle :** BOOT puis upload. Attendu dans le log : `OTA: upload started`, `image written`, `rebooting`, puis au redémarrage `first boot of a new image` et, environ 30 s plus tard, `new image confirmed`. La page affiche **app1**. La montre retrouve le footpod.
 5. **Rollback :** envoie par la page la version footpod (`.pio/build/xiao_esp32c6/firmware.bin`, compilée avec `pio run -e xiao_esp32c6`). Elle démarre, la montre peut la voir, mais elle n'a pas de réseau : au bout de 3 min, log `rolling back`, puis retour à la version contrôle sur l'autre partition.
 6. *(Facultatif, supervisé, sur les rails, clé attachée)* Courroie en marche, BOOT puis upload → refusé (« Courroie en marche… »).

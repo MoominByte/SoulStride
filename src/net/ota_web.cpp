@@ -41,7 +41,8 @@ function up(){const f=$('f').files[0];if(!f){$('m').textContent='Choisis un fich
 const x=new XMLHttpRequest();x.open('POST','/update');
 x.upload.onprogress=e=>{if(e.lengthComputable)$('p').value=e.loaded*100/e.total};
 x.onload=()=>{$('m').textContent=x.responseText};x.onerror=()=>{$('m').textContent='Connexion perdue'};
-const d=new FormData();d.append('firmware',f,f.name);$('m').textContent='Envoi…';x.send(d)}
+fetch('/update/ready').then(a=>a.text().then(t=>{if(!a.ok){$('m').textContent=t;return}
+const d=new FormData();d.append('firmware',f,f.name);$('m').textContent='Envoi…';x.send(d)})).catch(()=>{$('m').textContent='Connexion perdue'})}
 </script></body></html>)HTML";
 
 char g_page[sizeof kOtaHtml + 64];  // async_tcp task only
@@ -148,6 +149,18 @@ bool g_wait_logged = false;
 }  // namespace
 
 void OtaService::begin(AsyncWebServer& server) {
+  // Cheap pre-check before sending 1.6 MB: the library only answers once the
+  // whole body is in, so a refused upload would otherwise transfer it all.
+  // Registered before "/update", which would also match this path.
+  server.on("/update/ready", HTTP_GET, [](AsyncWebServerRequest* r) {
+    OtaRefusal why = OtaRefusal(g_gate.load());
+    if (why == OtaRefusal::None && (g_owner || Update.isRunning())) why = OtaRefusal::Busy;
+    if (why != OtaRefusal::None) {
+      r->send(403, "text/plain; charset=utf-8", otaRefusalText(why));
+      return;
+    }
+    r->send(200, "text/plain; charset=utf-8", "Prêt : envoie le firmware");
+  });
   server.on("/update", HTTP_GET, [](AsyncWebServerRequest* r) {
     const esp_partition_t* run = esp_ota_get_running_partition();
     std::snprintf(g_page, sizeof g_page, kOtaHtml, SOULSTRIDE_FW_VERSION,
