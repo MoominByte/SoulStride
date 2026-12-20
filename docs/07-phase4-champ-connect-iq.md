@@ -7,7 +7,10 @@ La montre est déjà appairée à SoulStride comme footpod natif. Une app Connec
 
 - Donnée fabricant (AD 0xFF), identifiant 0xFFFF, puis inclinaison en sint16 LE au 0,1 % (0x7FFF = inconnue). Voir `lib/protocol/src/broadcast.h`.
 - La diffusion est active dans toutes les versions du firmware : footpod, fake (2,5 % fixe) et control.
-- Sans annonce reçue pendant 5 s, le champ affiche « -- ».
+- **La montre cache aux apps Connect IQ les annonces d'un capteur qu'elle a appairé** (constaté sur l'epix Pro : 230 annonces reçues par le champ, aucune de SoulStride). Pendant que la montre est connectée, SoulStride diffuse donc l'inclinaison depuis une **seconde adresse, aléatoire et fixe**, dans une annonce non connectable qui ne contient que cette donnée. L'adresse publique revient dès que la montre se déconnecte, pour qu'elle puisse se reconnecter. Dans la version avec proxy, l'annonce reste connectable et complète.
+- Tant qu'aucune pente n'est reçue, le champ affiche des compteurs de diagnostic `résultats/nommés SoulStride/trouvés par l'API/trouvés dans les octets bruts` ; ensuite, « -- » si plus rien n'arrive pendant 5 s.
+- Journal sur la montre : créer `GARMIN\APPS\LOGS\SOULSTRIDEFIELD.TXT` (fichier vide).
+- **Graphiques dans Garmin Connect :** ils ne s'affichent en général que pour une app installée depuis le Connect IQ Store. Avec une app copiée à la main, les données sont dans le fichier FIT, mais Connect ne les montre pas.
 
 ## Outils (Windows)
 - JDK Temurin 21 ; Connect IQ SDK Manager (`%USERPROFILE%\ConnectIQ\sdk-manager`), avec le SDK et l'appareil **epix Pro (Gen 2) 51mm** téléchargés ; extension VS Code « Monkey C ».

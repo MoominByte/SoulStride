@@ -52,6 +52,6 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 
 ## Phase 4 — Optionnel
 - [x] Diffusion de l'inclinaison dans les annonces BLE (donnée fabricant 0xFFFF), toutes versions du firmware. À vérifier : `ftms_probe.py adv`
-- [x] Champ Connect IQ « SoulStride Pente » (`ciq/SoulStrideField`, epix Pro 51 mm) : écoute les annonces sans connexion (la montre a déjà appairé SoulStride comme footpod), affiche la pente, enregistre pente + « D+ tapis » dans le FIT. Compile ; **essai sur la montre à faire** (👤, `docs/07-phase4-champ-connect-iq.md`)
+- [x] Champ Connect IQ « SoulStride Pente » (`ciq/SoulStrideField`, epix Pro 51 mm) : écoute les annonces sans connexion (la montre a déjà appairé SoulStride comme footpod), affiche la pente, enregistre pente + « D+ tapis » dans le FIT. **Essai du 2026-12-19 :** la montre cache au champ les annonces du capteur qu'elle a appairé (scan : 230 annonces, aucune de SoulStride). Corrigé en diffusant l'inclinaison depuis une adresse aléatoire fixe pendant que la montre est connectée : **le champ affiche la bonne pente (2 %)**.
 - [ ] 👤 Course avec le champ : footpod toujours connecté, pente affichée, graphique et D+ visibles dans Garmin Connect- [ ] Contrôle depuis les boutons de la montre
 - [ ] Boîtier 3D (XIAO + bouton + LED visible), fixation sur la console
