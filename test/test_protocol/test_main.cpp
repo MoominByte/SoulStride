@@ -7,6 +7,7 @@
 #include "command.h"
 #include "control.h"
 #include "ftms.h"
+#include "ota.h"
 #include "rsc.h"
 #include "safety.h"
 #include "stride_model.h"
@@ -878,6 +879,64 @@ void test_broadcast_beacon_and_random_address() {
   TEST_ASSERT_FALSE(a[0] == pub[0] && a[1] == pub[1]);  // differs
 }
 
+// ---- OTA policy ----------------------------------------------------------------
+void test_ota_needs_boot_and_stopped_belt() {
+  OtaPolicy p;
+  TEST_ASSERT_EQUAL(int(OtaRefusal::NoLocalConfirm), int(p.canBegin(1000, false)));
+  p.noteLocalConfirm(1000);
+  TEST_ASSERT_EQUAL(int(OtaRefusal::BeltRunning), int(p.canBegin(2000, true)));
+  TEST_ASSERT_EQUAL(int(OtaRefusal::None), int(p.canBegin(2000, false)));
+  // Window expires after 60 s.
+  TEST_ASSERT_EQUAL(int(OtaRefusal::None), int(p.canBegin(1000 + 60000, false)));
+  TEST_ASSERT_EQUAL(int(OtaRefusal::NoLocalConfirm), int(p.canBegin(1000 + 60001, false)));
+  TEST_ASSERT_NULL(otaRefusalText(OtaRefusal::None));
+  TEST_ASSERT_NOT_NULL(otaRefusalText(OtaRefusal::BeltRunning));
+}
+
+void test_ota_one_boot_one_upload() {
+  OtaPolicy p;
+  p.noteLocalConfirm(0);
+  p.begun(100);
+  TEST_ASSERT_TRUE(p.startBlocked());
+  TEST_ASSERT_EQUAL(int(OtaRefusal::Busy), int(p.canBegin(200, false)));
+  p.finished(5000, false);  // failed upload
+  TEST_ASSERT_FALSE(p.startBlocked());
+  TEST_ASSERT_EQUAL(int(OtaRefusal::NoLocalConfirm), int(p.canBegin(5100, false)));
+  TEST_ASSERT_FALSE(p.shouldReboot(10000, false));
+}
+
+void test_ota_reboot_waits_for_delay_and_stopped_belt() {
+  OtaPolicy p;
+  p.noteLocalConfirm(0);
+  p.begun(0);
+  p.finished(10000, true);
+  TEST_ASSERT_TRUE(p.startBlocked());
+  TEST_ASSERT_FALSE(p.shouldReboot(10000 + OtaPolicy::kRebootDelayMs - 1, false));
+  TEST_ASSERT_FALSE(p.shouldReboot(20000, true));  // belt started meanwhile
+  TEST_ASSERT_TRUE(p.shouldReboot(20000, false));
+}
+
+void test_ota_stalled_upload_times_out() {
+  OtaPolicy p;
+  p.noteLocalConfirm(0);
+  p.begun(1000);
+  p.tick(1000 + OtaPolicy::kUploadTimeoutMs);
+  TEST_ASSERT_EQUAL(int(OtaPolicy::State::Uploading), int(p.state()));
+  p.tick(1000 + OtaPolicy::kUploadTimeoutMs + 1);
+  TEST_ASSERT_EQUAL(int(OtaPolicy::State::Idle), int(p.state()));
+  p.finished(400000, true);  // late completion after timeout is ignored
+  TEST_ASSERT_FALSE(p.shouldReboot(500000, false));
+}
+
+void test_rollback_check() {
+  RollbackCheck rc;
+  using V = RollbackCheck::Verdict;
+  TEST_ASSERT_EQUAL(int(V::Wait), int(rc.check(1000, true)));
+  TEST_ASSERT_EQUAL(int(V::MarkValid), int(rc.check(RollbackCheck::kHealthyAfterMs, true)));
+  TEST_ASSERT_EQUAL(int(V::Wait), int(rc.check(RollbackCheck::kHealthyAfterMs, false)));
+  TEST_ASSERT_EQUAL(int(V::RollBack), int(rc.check(RollbackCheck::kGiveUpAfterMs, false)));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speed_only);
@@ -931,5 +990,10 @@ int main(int, char**) {
   RUN_TEST(test_broadcast_adv_footpod_and_proxy_fit);
   RUN_TEST(test_broadcast_adv_too_long_is_refused);
   RUN_TEST(test_broadcast_beacon_and_random_address);
+  RUN_TEST(test_ota_needs_boot_and_stopped_belt);
+  RUN_TEST(test_ota_one_boot_one_upload);
+  RUN_TEST(test_ota_reboot_waits_for_delay_and_stopped_belt);
+  RUN_TEST(test_ota_stalled_upload_times_out);
+  RUN_TEST(test_rollback_check);
   return UNITY_END();
 }

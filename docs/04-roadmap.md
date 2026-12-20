@@ -48,7 +48,8 @@ Légende : `[ ]` à faire · `[x]` fait · 👤 = action de l'utilisateur (maté
 - [x] 👤 Zwift (2026-12-19) : voit « SoulStride », les km/h et les spm suivent le tapis, pendant que la montre Garmin reçoit le footpod en activité tapis
 - [ ] 👤 Tester une app Connect IQ FTMS via le proxy
 - [ ] MQTT + autodiscovery Home Assistant (capteurs + `number`/`button` pour le contrôle) — reporté après la phase 4
-- [ ] OTA (ArduinoOTA ou mise à jour par la page web)
+- [x] OTA par la page web (`/update`, versions Wi-Fi) : BOOT + courroie arrêtée, retour automatique à l'ancienne version si la nouvelle n'a pas de réseau. Env `xiao_esp32c6_control_ota` pour envoyer depuis le PC. Codé et compilé, procédure dans `docs/08-ota.md`
+- [ ] 👤 Essai OTA (`docs/08-ota.md`, étapes 1 à 5)
 
 ## Phase 4 — Optionnel
 - [x] Diffusion de l'inclinaison dans les annonces BLE (donnée fabricant 0xFFFF), toutes versions du firmware. À vérifier : `ftms_probe.py adv`

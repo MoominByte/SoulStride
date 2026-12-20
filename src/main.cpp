@@ -14,8 +14,10 @@
 #include "ble/rsc_server.h"
 #include "config.h"
 #include "console.h"
+#include "ota_boot.h"
 #include "workout_runner.h"
 #if SOULSTRIDE_ENABLE_WIFI
+#include "net/ota_web.h"
 #include "net/web_ui.h"
 #include "net/wifi_manager.h"
 #endif
@@ -62,7 +64,12 @@ void pollConfirmButton(uint32_t now) {
   const bool level = digitalRead(config::kConfirmButtonPin);  // pull-up
   if (last && !level) {
     g_safety.noteLocalConfirm(now);
+#if SOULSTRIDE_ENABLE_WIFI
+    g_ota.noteLocalConfirm(now);
+    log_i("Local confirmation noted (remote start 30 s, firmware update 60 s)");
+#else
     log_i("Local confirmation noted (remote start allowed for 30 s)");
+#endif
   }
   last = level;
 }
@@ -75,6 +82,7 @@ void setup() {
   pinMode(config::kConfirmButtonPin, INPUT_PULLUP);
   setLed(false);
   log_i("SoulStride %s starting", SOULSTRIDE_FW_VERSION);
+  otaBootBegin();
 
   NimBLEDevice::init(config::kDeviceName);
   NimBLEDevice::setPower(config::kBleTxPowerDbm);
@@ -113,6 +121,15 @@ void loop() {
 #endif
   updateLed(now);
   logStatus(now);
+
+  const TreadmillState s = g_state.snapshot();
+  const bool belt_running = s.data.has_speed && s.data.speed_kmh >= 0.5f;
+#if SOULSTRIDE_ENABLE_WIFI
+  g_ota.loop(now, belt_running);
+  otaBootLoop(now, g_wifi.networkUp(), belt_running);
+#else
+  otaBootLoop(now, false, belt_running);
+#endif
 
   if (config::kEnableControl && g_safety.linkLost(now)) {
     log_w("Control client silent -> pausing belt");
