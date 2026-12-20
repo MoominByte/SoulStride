@@ -7,14 +7,15 @@ Firmware pour **Seeed Studio XIAO ESP32-C6** qui se connecte au tapis **Yesoul T
 
 ## État actuel
 - **Phase 0, reconnaissance : FAITE (2026-12-19), scénario A.** Le tapis expose FTMS 0x1826 et le Control Point 0x2AD9 accepte Request Control, Start, Speed, Incline, Pause et Stop. Détails dans `docs/recon/treadmill-profile.md`.
-- Treadmill Data arrive en **deux notifications par seconde** : `0x068D` (distance, inclinaison, etc., sans la vitesse) et `0x2000` (la vitesse seule + 3 octets propriétaires). `StateStore::update` les **fusionne** via `ftms::mergeTreadmillData` (fait en phase 1).
-- `lib/protocol/` : **fait et testé** (47 tests). Phase 2 : `ControlQueue` (file du Control Point, clamp au moment de l'envoi) et `WorkoutPlayer` (séances d'intervalles).
-- Phase 2 : `ControlQueue` est branchée dans `FtmsClient` (indication 0x2AD9 activée avant toute écriture), avec une console série de test (`src/console.cpp`), **validé sur le tapis le 2026-12-19**. Wi-Fi + page web (`src/net/`) codés, pas encore essayés. `kEnableControl` et `kEnableWifi` restent `false` par défaut ; seul l'env `xiao_esp32c6_control` les active, pour les essais supervisés décrits dans `docs/05-phase2-essai-controle.md`.
+- **Phase 1, footpod : validée sur le tapis et la montre (2026-12-19).** `FtmsClient` (central) → `g_state` → `RscServer` (footpod RSC). Vitesse sur la montre en moins de 2 s, reconnexion automatique, écart de distance < 1 % sur 1 km. Reste : 3 km sans coupure avec log complet. Env `xiao_esp32c6_fake` : vitesse simulée de 10 km/h pour l'appairage sans le tapis.
+- Treadmill Data arrive en **deux notifications par seconde** : `0x068D` (distance, inclinaison, etc., sans la vitesse) et `0x2000` (la vitesse seule + 3 octets propriétaires). `StateStore::update` les **fusionne** via `ftms::mergeTreadmillData`.
+- **Phase 2, contrôle : validée sur le tapis (2026-12-19).** `ControlQueue` (file du Control Point, clamp au moment de l'envoi) branchée dans `FtmsClient` (indication 0x2AD9 activée avant toute écriture), console série (`src/console.cpp`), Wi-Fi + page web (`src/net/`), heartbeat avec pause, séances d'intervalles (`WorkoutPlayer`). `kEnableControl` et `kEnableWifi` restent `false` par défaut ; seul l'env `xiao_esp32c6_control` les active, pour les essais supervisés décrits dans `docs/05-phase2-essai-controle.md`.
 - Le serveur web tourne dans la tâche `async_tcp` : il ne touche jamais `ControlQueue` ni `g_safety`, il passe les commandes à `loop()` par `SpscMailbox`. Garde ce découpage.
-- Phase 3 : proxy FTMS (`src/ble/ftms_proxy.cpp`) sur le même serveur NimBLE que le footpod, env `_control` seulement. Le Control Point du proxy passe par `applyCommand` (jamais d'écriture directe). Le serveur a désormais plusieurs centrales : `RscServer` suit la montre par son handle de connexion. Procédure d'essai : `docs/06-phase3-proxy-ftms.md`.
-- Partitions `min_spiffs.csv` (2 × 1,9 Mo) : la version Wi-Fi fait ~1,56 Mo. L'env footpod utilise `lib_ldf_mode = chain+` pour ne pas embarquer la pile réseau ; l'env `_control` reste en `chain`. Contient le décodage FTMS, l'encodage RSC, le modèle de cadence et le garde-fou de sécurité.
-- `src/ble/*.cpp` : `FtmsClient` (lecture seule) et `RscServer` **codés et compilés, pas encore validés sur le matériel**. Le contrôle (phase 2) reste en stub. Env `xiao_esp32c6_fake` : vitesse simulée de 10 km/h pour l'appairage de la montre sans le tapis.
-- Le firmware **compile** pour la cible (2026-12-19). Versions figées dans `platformio.ini` : pioarduino 61.04.00 (core Arduino-ESP32 4.0.0), NimBLE-Arduino 2.6.0.
+- **Phase 3, proxy FTMS : validé (2026-12-19), Zwift compris.** `src/ble/ftms_proxy.cpp`, sur le même serveur NimBLE que le footpod, env `_control` seulement. Le Control Point du proxy passe par `applyCommand` (jamais d'écriture directe). Le serveur a plusieurs centrales : `RscServer` suit la montre par son handle de connexion. Procédure : `docs/06-phase3-proxy-ftms.md`. MQTT / Home Assistant reporté après la phase 4.
+- **Phase 4, en cours.** Inclinaison diffusée dans les annonces BLE (toutes versions du firmware) et champ Connect IQ `ciq/SoulStrideField` qui affiche la bonne pente sur l'epix Pro (2026-12-19). Reste : une vraie course avec le champ (D+ et graphique dans Garmin Connect). Procédure : `docs/07-phase4-champ-connect-iq.md`.
+- `lib/protocol/` : décodage FTMS, encodage RSC, modèle de cadence, garde-fou de sécurité, file de commandes, séances, balise d'annonce. Testé en `native`.
+- Partitions `min_spiffs.csv` (2 × 1,9 Mo) : la version Wi-Fi fait ~1,56 Mo. L'env footpod utilise `lib_ldf_mode = chain+` pour ne pas embarquer la pile réseau ; l'env `_control` reste en `chain`.
+- Versions figées dans `platformio.ini` : pioarduino 61.04.00 (core Arduino-ESP32 4.0.0), NimBLE-Arduino 2.6.0.
 
 Feuille de route complète et critères d'acceptation : `docs/04-roadmap.md`.
 
@@ -30,7 +31,7 @@ pip install bleak && python tools/ftms_probe.py scan   # outil de reconnaissance
 ## Règles NON négociables
 1. **Sécurité d'abord.** Toute commande de vitesse ou d'inclinaison passe par `SafetyGovernor` (`lib/protocol/src/safety.h`). Aucun chemin ne doit écrire sur le Control Point sans clamp.
 2. **Pas de démarrage de courroie à distance** sans confirmation locale récente (bouton BOOT GPIO9 ou confirmation explicite dans l'UI). Si le lien avec le client qui contrôle est perdu, le firmware envoie **pause**.
-3. `config::kEnableControl` reste `false` tant que le chemin de contrôle du firmware n'est pas codé et testé (phase 2). La phase 0 a confirmé que le Control Point fonctionne.
+3. `config::kEnableControl` reste `false` par défaut (env footpod). Seul l'env `xiao_esp32c6_control` l'active, pour des essais supervisés.
 4. **Ne lance jamais `tools/ftms_probe.py control`** toi-même : la courroie bouge. C'est à l'utilisateur de le faire, debout sur les rails latéraux, avec la clé de sécurité attachée. Les commandes `scan`, `dump` et `watch` sont en lecture seule et sans danger.
 5. Limites matérielles du T3S Plus : **1–14 km/h, 0–10 %**. Ne les élargis jamais dans `config.h`.
 
