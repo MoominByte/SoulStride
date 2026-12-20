@@ -1,6 +1,6 @@
 # Mise à jour sans fil (OTA)
 
-Une fois le boîtier fermé, SoulStride se met à jour par le Wi-Fi, sans câble USB. **Seules les versions Wi-Fi (`xiao_esp32c6_control`) ont l'OTA.** La version footpod n'a pas de Wi-Fi.
+Une fois le boîtier fermé, SoulStride se met à jour par le Wi-Fi, sans câble USB. **Seules les versions Wi-Fi (`xiao_esp32c6_control`) ont l'OTA.** La version footpod n'a pas de Wi-Fi. C'est la version complète (`_control`) qui ira dans le boîtier : c'est elle qu'on met à jour par OTA.
 
 ## Règles de sécurité
 - **Courroie arrêtée.** Une mise à jour est refusée si la courroie tourne. Le redémarrage attend que la courroie s'arrête.
