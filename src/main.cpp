@@ -17,6 +17,7 @@
 #include "ota_boot.h"
 #include "workout_runner.h"
 #if SOULSTRIDE_ENABLE_WIFI
+#include "net/mqtt_bridge.h"
 #include "net/ota_web.h"
 #include "net/web_ui.h"
 #include "net/wifi_manager.h"
@@ -100,6 +101,7 @@ void setup() {
 #if SOULSTRIDE_ENABLE_WIFI
   g_wifi.begin();
   g_web.begin();
+  g_mqtt.begin();
 #endif
 }
 
@@ -126,6 +128,17 @@ void loop() {
   const bool belt_running = s.data.has_speed && s.data.speed_kmh >= 0.5f;
 #if SOULSTRIDE_ENABLE_WIFI
   g_ota.loop(now, belt_running);
+  {
+    ha::Snapshot hs;
+    hs.treadmill = s.connected;
+    hs.watch = g_rsc.watchConnected();
+    hs.running = belt_running;
+    hs.speed_kmh = s.data.has_speed ? s.data.speed_kmh : 0.0f;
+    hs.incline_pct = s.data.has_incline ? s.data.incline_pct : 0.0f;
+    hs.distance_m = s.data.distance_m;
+    hs.elapsed_s = s.data.elapsed_s;
+    g_mqtt.loop(now, hs, g_wifi.staUp());
+  }
   otaBootLoop(now, g_wifi.networkUp(), belt_running);
 #else
   otaBootLoop(now, false, belt_running);
